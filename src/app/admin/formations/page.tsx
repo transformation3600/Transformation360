@@ -1,0 +1,53 @@
+/* eslint-disable @next/next/no-img-element -- miniatures servies par YouTube */
+import type { Metadata } from "next";
+import { TrainingButtons, TrainingForm } from "@/components/admin/actions";
+import { AdminTitle } from "@/components/admin/title";
+import { Badge, Card, CardTitle, Empty } from "@/components/ui";
+import { requireAdmin } from "@/lib/dal";
+import { getTrainings } from "@/lib/data";
+import { dateOfTimestamp, formatMedium } from "@/lib/dates";
+import { youtubeThumb } from "@/lib/youtube";
+
+export const metadata: Metadata = { title: "Formations" };
+
+export default async function AdminTrainingsPage() {
+  await requireAdmin();
+  const trainings = await getTrainings();
+
+  return (
+    <>
+      <AdminTitle title="Formations" accent="vidéo.">Colle le lien d’une vidéo YouTube : les participants la regardent directement depuis la plateforme.</AdminTitle>
+      <div className="grid gap-4 stagger lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
+        <Card>
+          <CardTitle>Ajouter une formation</CardTitle>
+          <TrainingForm />
+        </Card>
+        <Card>
+          <CardTitle>Formations en ligne</CardTitle>
+          {trainings.length === 0 ? (
+            <Empty title="Aucune formation pour le moment.">Ajoute la première avec le formulaire.</Empty>
+          ) : (
+            <ul className="divide-y divide-line">
+              {trainings.map((t) => (
+                <li key={t.id} className="flex gap-4 py-4 first:pt-0 last:pb-0">
+                  <img src={youtubeThumb(t.youtube_id)} alt="" width={128} height={72} loading="lazy" className="aspect-video w-32 shrink-0 self-start rounded-xl bg-paper object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold leading-snug text-navy">{t.title}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                      <Badge tone={t.is_published ? "ok" : "mute"}>{t.is_published ? "Publiée" : "Brouillon"}</Badge>
+                      Ajoutée le {formatMedium(dateOfTimestamp(t.created_at)).toLowerCase()}
+                    </p>
+                    {t.description && <p className="mt-2 line-clamp-2 text-sm text-muted">{t.description}</p>}
+                    <div className="mt-3">
+                      <TrainingButtons id={t.id} title={t.title} published={t.is_published} />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

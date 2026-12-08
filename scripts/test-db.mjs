@@ -1,0 +1,187 @@
+// Vérifie les migrations et les règles de sécurité dans un Postgres embarqué
+// (PGlite), sans avoir besoin d'un projet Supabase. Usage : pnpm test:db
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const dir = join(root, "supabase", "migrations");
+const db = new PGlite();
+
+let passed = 0;
+let failed = 0;
+const ok = (name) => { passed++; console.log(`  ✓ ${name}`); };
+const ko = (name, detail) => { failed++; console.log(`  ✗ ${name}${detail ? " — " + detail : ""}`); };
+const check = (name, cond, detail) => (cond ? ok(name) : ko(name, detail));
+
+async function as(userId, fn) {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${userId ?? ""}', false); set role ${userId ? "authenticated" : "anon"};`);
+  try { return await fn(); } finally { await db.exec("reset role;"); }
+}
+async function fails(name, userId, sql, expected) {
+  try {
+    await as(userId, () => db.query(sql));
+    ko(name, "aurait dû échouer");
+  } catch (e) {
+    check(name, !expected || String(e.message).includes(expected), `reçu : ${e.message}`);
+  }
+}
+const rows = async (userId, sql) => (await as(userId, () => db.query(sql))).rows;
+
+// --- Environnement Supabase minimal -----------------------------------------
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  create schema auth;
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema auth to anon, authenticated, service_role;
+  grant usage on schema public to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+`);
+
+console.log("Migrations");
+for (const file of readdirSync(dir).sort()) {
+  try { await db.exec(readFileSync(join(dir, file), "utf8")); ok(file); }
+  catch (e) { ko(file, e.message); process.exit(1); }
+}
+
+// On fige « aujourd'hui » au lundi 4 janvier 2027 pour tester le challenge.
+await db.exec(`create or replace function private.today_wat() returns date language sql stable as $$ select date '2027-01-04' $$;`);
+
+const A = "00000000-0000-0000-0000-00000000000a";
+const B = "00000000-0000-0000-0000-00000000000b";
+const C = "00000000-0000-0000-0000-00000000000c";
+const ADM = "00000000-0000-0000-0000-0000000000ad";
+await db.exec(`
+  insert into auth.users values
+    ('${A}','mireille@example.com', now()), ('${B}','kevin@example.com', now()),
+    ('${C}','grace@example.com', now()), ('${ADM}','admin@example.com', now());
+  insert into public.profiles (id, email, first_name, last_name, whatsapp, role)
+    values ('${ADM}','admin@example.com','Équipe','T360','+237600000000','admin');
+  insert into public.access_codes (code, session_name, seats) values ('T360-YDE-01','Yaoundé',2), ('T360-OFF-01','Inactif',5);
+  update public.access_codes set is_active = false where code = 'T360-OFF-01';
+`);
+
+console.log("Inscription par code");
+await db.exec(`select public.register_participant('${A}','Mireille@Example.com','t360-yde-01','Mireille','Kamga','+237 6 70 10 21 30','Cameroun','Yaoundé','Université de Yaoundé II');`);
+await db.exec(`update public.profiles set created_at = timestamptz '2027-01-01 08:00+01' where id = '${A}';`);
+await as(B, () => db.query(`select public.activate_account('T360-YDE-01','Kevin','Essomba','+237679313642','Cameroun','Douala',null)`));
+await db.exec(`update public.profiles set created_at = timestamptz '2027-01-01 08:00+01', leaderboard_public = false where id = '${B}';`);
+check("deux places prises", (await db.query(`select seats_used from public.access_codes where code='T360-YDE-01'`)).rows[0].seats_used === 2);
+await fails("code complet refusé", C, `select public.activate_account('T360-YDE-01','Grâce','Ndzi','+237682384146','Cameroun',null,null)`, "CODE_FULL");
+await fails("code inactif refusé", C, `select public.activate_account('T360-OFF-01','Grâce','Ndzi','+237682384146','Cameroun',null,null)`, "CODE_INACTIVE");
+await fails("code inexistant refusé", C, `select public.activate_account('NOPE-0000','Grâce','Ndzi','+237682384146','Cameroun',null,null)`, "CODE_NOT_FOUND");
+await fails("double inscription refusée", A, `select public.activate_account('T360-YDE-01','M','K','+237670102130','Cameroun',null,null)`, "ALREADY_REGISTERED");
+check("aucun profil créé pour le refusé", (await db.query(`select count(*)::int n from public.profiles where id='${C}'`)).rows[0].n === 0);
+await fails("register_participant interdit au client", A, `select public.register_participant('${C}','x@y.z','T360-YDE-01','a','b','+237600000000','c',null,null)`, "permission denied");
+
+console.log("Fiche journalière");
+const payload = JSON.stringify({
+  objectives: [
+    { title: "Réviser le chapitre 3", achievement: 80, actions: [{ label: "6 h 30 : relire le cours", done: true }, { label: "17 h : réciter", done: false }] },
+    { title: "30 minutes de sport", achievement: 100, actions: [{ label: "Footing", done: true }] },
+    { title: "Lire 10 pages", achievement: 60, actions: [] },
+  ],
+  lesson: "Téléphone loin = deux fois plus vite.", mood: "fier", mood_note: "Fatiguée, mais fière",
+}).replace(/'/g, "''");
+await as(A, () => db.query(`select public.save_daily_sheet('2027-01-04', '${payload}'::jsonb)`));
+const avg = (await rows(A, `select round(avg(achievement))::int a, count(*)::int n from public.daily_objectives`))[0];
+check("3 objectifs, niveau moyen 80 %", avg.n === 3 && avg.a === 80, JSON.stringify(avg));
+check("fiche marquée complète", (await rows(A, `select is_complete from public.daily_sheets`))[0].is_complete === true);
+const six = JSON.stringify({ objectives: Array.from({ length: 6 }, (_, i) => ({ title: "o" + i })) });
+await fails("6 objectifs refusés", A, `select public.save_daily_sheet('2027-01-04', '${six}'::jsonb)`, "OBJECTIVES_COUNT");
+await fails("0 objectif refusé", A, `select public.save_daily_sheet('2027-01-04', '{"objectives":[]}'::jsonb)`, "OBJECTIVES_COUNT");
+await fails("fiche de plus de 7 jours verrouillée", A, `select public.save_daily_sheet('2026-12-20', '{"objectives":[{"title":"x"}]}'::jsonb)`, "SHEET_LOCKED");
+await fails("écriture directe d'une fiche interdite", A, `insert into public.daily_sheets (user_id, sheet_date) values ('${A}','2027-01-03')`, "permission denied");
+
+console.log("Reporting financier");
+await as(B, () => db.query(`insert into public.transactions (tx_date, kind, label, amount) values
+  ('2027-01-04','in','Parents',3000),('2027-01-04','in','Saisie',1500),('2027-01-04','in','Cadeau',500),
+  ('2027-01-04','out','Transport',400),('2027-01-04','out','Repas',600),('2027-01-04','out','Internet',500),('2027-01-04','out','Photocopies',250)`));
+const tot = (await rows(B, `select sum(amount) filter (where kind='in')::int i, sum(amount) filter (where kind='out')::int o from public.transactions`))[0];
+check("3 entrées + 4 sorties : 5 000 / 1 750 / solde 3 250", tot.i === 5000 && tot.o === 1750 && tot.i - tot.o === 3250, JSON.stringify(tot));
+await fails("montant nul refusé", B, `insert into public.transactions (tx_date, kind, label, amount) values ('2027-01-04','out','x',0)`, "check");
+await fails("mouvement au nom d'un autre refusé", B, `insert into public.transactions (user_id, tx_date, kind, label, amount) values ('${A}','2027-01-04','out','x',10)`, "row-level security");
+
+console.log("Challenge Épargne");
+const totals = (await db.query(`
+  select f::text, b, (select sum(b * i)::int from generate_series(1, private.period_count(f)) i) total
+  from (values ('daily'::public.challenge_frequency,25),('daily',50),('daily',100),
+               ('weekly',100),('weekly',250),('weekly',500),('weekly',1000),('weekly',1500),
+               ('monthly',5000),('monthly',10000),('monthly',15000),('monthly',20000)) v(f,b)`)).rows;
+const expect = { "daily25": 1669875, "daily50": 3339750, "daily100": 6679500, "weekly100": 137800, "weekly250": 344500, "weekly500": 689000, "weekly1000": 1378000, "weekly1500": 2067000, "monthly5000": 390000, "monthly10000": 780000, "monthly15000": 1170000, "monthly20000": 1560000 };
+check("totaux annuels des 12 niveaux", totals.every((t) => expect[t.f + t.b] === t.total), JSON.stringify(totals));
+const bounds = (await db.query(`select private.period_start('weekly',52)::text s, private.period_end('weekly',52)::text e, private.period_end('weekly',1)::text w1, private.period_end('monthly',2)::text feb`)).rows[0];
+check("semaine 52 : 24 → 31 décembre ; semaine 1 → 7 janvier", bounds.s === "2027-12-24" && bounds.e === "2027-12-31" && bounds.w1 === "2027-01-07" && bounds.feb === "2027-02-28", JSON.stringify(bounds));
+await fails("marquer sans niveau refusé", A, `select public.mark_savings('daily', 4, 'yes')`, "NO_LEVEL_FOR_PERIOD");
+await db.exec(`insert into public.challenge_enrollments (user_id, frequency, base_amount, effective_from, is_initial) values ('${A}','daily',25,'2027-01-01',true)`);
+await as(A, () => db.query(`select public.mark_savings('daily', 3, 'free', 15)`));
+await as(A, () => db.query(`select public.mark_savings('daily', 4, 'yes')`));
+const sav = await rows(A, `select period_index i, amount a, expected_amount e from public.savings_entries order by 1`);
+check("4 janvier au niveau 25 F : 100 F prévus ; Libre 15 F le 3", sav[1].a === 100 && sav[1].e === 100 && sav[0].a === 15 && sav[0].e === 75, JSON.stringify(sav));
+await fails("échéance future refusée", A, `select public.mark_savings('daily', 5, 'yes')`, "PERIOD_NOT_STARTED");
+await fails("échéance trop ancienne verrouillée", A, `select public.mark_savings('daily', 2, 'yes')`, "PERIOD_LOCKED");
+await fails("Libre sans montant refusé", A, `select public.mark_savings('daily', 4, 'free', 0)`, "AMOUNT_INVALID");
+await fails("écriture directe de l'épargne interdite", A, `insert into public.savings_entries values ('${A}','daily',1,'yes',25,25,25)`, "permission denied");
+const st = (await rows(A, `select * from public.my_stats()`))[0];
+// Jours 1 à 4 dus : 1 et 2 manqués, 3 (Libre) et 4 (OUI) tenus → 50 % ; fiches : 1 sur 4 → 25 %.
+check("indicateurs : épargne 115 F, régularité 50 %, fiches 25 %, score 38", Number(st.savings_total) === 115 && st.savings_pct === 50 && st.sheets_pct === 25 && st.score === 38, JSON.stringify(st, (_, v) => typeof v === "bigint" ? Number(v) : v));
+await as(A, () => db.query(`select public.choose_challenge_level('weekly', 100)`));
+await fails("deuxième changement de niveau dans le mois refusé", A, `select public.choose_challenge_level('weekly', 250)`, "LEVEL_CHANGE_LIMIT");
+await fails("niveau inexistant refusé", B, `select public.choose_challenge_level('daily', 30)`, "LEVEL_INVALID");
+check("épargne acquise conservée après changement", Number((await rows(A, `select savings_total from public.my_stats()`))[0].savings_total) === 115);
+
+console.log("Cloisonnement des données");
+check("B ne voit aucune fiche de A", (await rows(B, `select 1 from public.daily_sheets`)).length === 0);
+check("B ne voit aucun objectif de A", (await rows(B, `select 1 from public.daily_objectives`)).length === 0);
+check("A ne voit aucun mouvement de B", (await rows(A, `select 1 from public.transactions`)).length === 0);
+check("A ne voit aucune épargne de B / B aucune de A", (await rows(B, `select 1 from public.savings_entries`)).length === 0);
+check("A ne voit que son propre profil", (await rows(A, `select id from public.profiles`)).length === 1);
+check("A ne voit que son code", (await rows(A, `select code from public.access_codes`)).length === 1);
+await fails("A ne peut pas se promouvoir administrateur", A, `update public.profiles set role = 'admin' where id = '${A}'`, "permission denied");
+await fails("A ne peut pas changer son statut", A, `update public.profiles set status = 'active' where id = '${A}'`, "permission denied");
+await fails("A ne peut pas créer de code", A, `insert into public.access_codes (code, session_name, seats, created_by) values ('HACK-0001','x',10,'${A}')`, "row-level security");
+check("A ne modifie pas le profil de B", (await as(A, () => db.query(`update public.profiles set first_name = 'X' where id = '${B}'`))).affectedRows === 0);
+await fails("A n'accède pas au suivi admin", A, `select * from public.admin_participants()`, "NOT_ALLOWED");
+await fails("A ne peut pas suspendre B", A, `select public.admin_set_status('${B}','suspended')`, "NOT_ALLOWED");
+await fails("visiteur anonyme : aucune table", null, `select 1 from public.profiles`, "permission denied");
+await fails("visiteur anonyme : aucune fonction", null, `select * from public.leaderboard()`, "permission denied");
+await fails("limiteur de débit interdit au client", A, `select public.check_rate_limit('k', 1, 60)`, "permission denied");
+
+console.log("Classement");
+const lb = await rows(A, `select * from public.leaderboard()`);
+check("A se voit en clair, B en initiales", lb.find((r) => r.is_me)?.display_name === "Mireille Kamga" && lb.find((r) => !r.is_me)?.display_name === "K. E.", JSON.stringify(lb));
+
+console.log("Administration");
+check("l'équipe voit tous les profils", (await rows(ADM, `select 1 from public.profiles`)).length === 3);
+check("l'équipe ne voit AUCUNE fiche (leçons, ressentis privés)", (await rows(ADM, `select 1 from public.daily_sheets`)).length === 0);
+check("l'équipe ne voit AUCUN mouvement d'argent", (await rows(ADM, `select 1 from public.transactions`)).length === 0);
+const ap = await rows(ADM, `select * from public.admin_participants()`);
+check("suivi : 2 participants avec indicateurs", ap.length === 2 && ap.every((r) => typeof r.sheets_pct === "number"), JSON.stringify(ap.map((r) => [r.first_name, r.sheets_pct, r.savings_pct])));
+check("évolution sur 8 semaines", (await rows(ADM, `select * from public.admin_participant_timeline('${A}')`)).length === 8);
+await as(ADM, () => db.query(`insert into public.access_codes (code, session_name, seats, created_by) values ('T360-DLA-01','Douala',50,'${ADM}')`));
+ok("l'équipe crée un code");
+await fails("code en minuscules refusé", ADM, `insert into public.access_codes (code, session_name, seats, created_by) values ('t360-x','x',5,'${ADM}')`, "check");
+await as(ADM, () => db.query(`select public.admin_set_status('${B}','suspended')`));
+check("compte suspendu : plus aucune donnée lisible", (await rows(B, `select 1 from public.transactions`)).length === 0);
+await fails("compte suspendu : plus aucune écriture", B, `insert into public.transactions (tx_date, kind, label, amount) values ('2027-01-04','out','x',10)`, "row-level security");
+await fails("compte suspendu : fiche refusée", B, `select public.save_daily_sheet('2027-01-04', '{"objectives":[{"title":"x"}]}'::jsonb)`, "NOT_ALLOWED");
+check("suspension journalisée", (await rows(ADM, `select 1 from public.audit_logs where action = 'account.suspended'`)).length === 1);
+await as(ADM, () => db.query(`select public.admin_set_status('${B}','active')`));
+check("après réactivation, les données sont intactes", (await rows(B, `select 1 from public.transactions`)).length === 7);
+await fails("un admin ne se suspend pas lui-même", ADM, `select public.admin_set_status('${ADM}','suspended')`, "SELF_ACTION");
+await db.exec(`delete from auth.users where id = '${B}'`);
+check("suppression : données effacées en cascade, place libérée",
+  (await db.query(`select (select count(*) from public.transactions)::int t, (select seats_used from public.access_codes where code='T360-YDE-01') s`)).rows[0].t === 0
+  && (await db.query(`select seats_used s from public.access_codes where code='T360-YDE-01'`)).rows[0].s === 1);
+
+console.log("Limitation de débit");
+const rl = [];
+for (let i = 0; i < 4; i++) rl.push((await db.query(`select public.check_rate_limit('ip:test', 3, 60) v`)).rows[0].v);
+check("3 essais autorisés, le 4e bloqué", rl.join() === "true,true,true,false", rl.join());
+
+console.log(`\n${passed} vérifications réussies, ${failed} en échec.`);
+process.exit(failed ? 1 : 0);
