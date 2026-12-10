@@ -4,6 +4,8 @@ import { Logo } from "@/components/brand";
 
 export const metadata: Metadata = { title: "Confidentialité" };
 
+const CONTACT_EMAIL = "douanlarodrigue913@gmail.com";
+
 const SECTIONS: Array<[string, string[]]> = [
   ["Qui est responsable de tes données ?", [
     "Le programme TRANSFORMATION 360, animé par l’honorable Rodrigue DOUANLA (DMR Startup Academy), est responsable des données enregistrées sur cette plateforme. Contact : douanlarodrigue913@gmail.com, +237 678 19 60 07.",
@@ -39,6 +41,19 @@ const SECTIONS: Array<[string, string[]]> = [
 ];
 
 export default function Page() {
+  const renderParagraph = (paragraph: string) => {
+    const emailIndex = paragraph.indexOf(CONTACT_EMAIL);
+    if (emailIndex === -1) return paragraph;
+    const emailHtml = `<!--email_off-->${CONTACT_EMAIL}<!--/email_off-->`;
+    return (
+      <>
+        {paragraph.slice(0, emailIndex)}
+        <span dangerouslySetInnerHTML={{ __html: emailHtml }} />
+        {paragraph.slice(emailIndex + CONTACT_EMAIL.length)}
+      </>
+    );
+  };
+
   return (
     <div className="mx-auto max-w-2xl px-5 py-8 sm:py-14">
       <Link href="/">
@@ -55,7 +70,7 @@ export default function Page() {
             <h2 className="text-lg font-semibold tracking-tight text-navy">{title}</h2>
             {paragraphs.map((p) => (
               <p key={p} className="mt-3 leading-relaxed text-ink/80">
-                {p}
+                {renderParagraph(p)}
               </p>
             ))}
           </section>

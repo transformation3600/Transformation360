@@ -29,7 +29,7 @@ function buildCsp(nonce: string) {
     // Miniatures et lecteur des formations : YouTube uniquement.
     "img-src 'self' data: blob: https://i.ytimg.com",
     "font-src 'self'",
-    `connect-src 'self'${dev ? " ws: wss:" : ""}`,
+    `connect-src 'self' https://challenges.cloudflare.com${dev ? " ws: wss:" : ""}`,
     "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
     "worker-src 'self'",
     "manifest-src 'self'",

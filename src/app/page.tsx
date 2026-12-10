@@ -34,6 +34,9 @@ const STEPS = [
   { title: "Crée ton compte en deux minutes.", text: "Ton code l’active tout de suite." },
 ];
 
+const CONTACT_EMAIL = "douanlarodrigue913@gmail.com";
+const CONTACT_EMAIL_LINK = `<!--email_off--><a href="mailto:${CONTACT_EMAIL}" class="mt-3 block w-fit py-1 text-sm text-white/70 underline-offset-4 transition-colors hover:text-white hover:underline">${CONTACT_EMAIL}</a><!--/email_off-->`;
+
 export default async function Home({ searchParams }: PageProps<"/">) {
   const [viewer, params] = await Promise.all([getViewer(), searchParams]);
   const primary = viewer ? { href: homeFor(viewer), label: "Ouvrir mon espace" } : { href: "/inscription", label: "Créer mon compte avec mon code" };
@@ -333,9 +336,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 </span>
                 +237 678 19 60 07
               </a>
-              <a href="mailto:douanlarodrigue913@gmail.com" className="mt-3 block w-fit py-1 text-sm text-white/70 underline-offset-4 transition-colors hover:text-white hover:underline">
-                douanlarodrigue913@gmail.com
-              </a>
+              <span dangerouslySetInnerHTML={{ __html: CONTACT_EMAIL_LINK }} />
             </div>
             <nav aria-label="Pied de page" className="flex flex-col items-start gap-1 text-sm text-white/70 [&>a]:py-1.5 [&>a]:underline-offset-4 [&>a]:transition-colors [&>a:hover]:text-white [&>a:hover]:underline">
               <p className="eyebrow mb-3 !text-white/50">Plateforme</p>
