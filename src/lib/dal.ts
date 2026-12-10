@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { isAdminMfaVerified } from "@/lib/admin-mfa";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import type { Profile, Role } from "@/lib/types";
@@ -17,7 +18,7 @@ import type { Profile, Role } from "@/lib/types";
  * Et derrière, la RLS de la base refuse de toute façon ce qui n'est pas permis.
  */
 
-export type Viewer = { userId: string; email: string; profile: Profile | null };
+export type Viewer = { userId: string; email: string; sessionId: string; profile: Profile | null };
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   // Une décision d'accès ne doit jamais être calculée à l'avance ni mise en cache.
@@ -36,7 +37,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     .eq("id", claims.sub)
     .maybeSingle<Profile>();
 
-  return { userId: claims.sub, email: String(claims.email ?? ""), profile: profile ?? null };
+  return { userId: claims.sub, email: String(claims.email ?? ""), sessionId: claims.session_id, profile: profile ?? null };
 });
 
 export const isStaff = (role: Role) => role === "admin" || role === "super_admin";
@@ -49,7 +50,7 @@ export function homeFor(viewer: Viewer | null): string {
   return isStaff(viewer.profile.role) ? "/admin" : "/aujourdhui";
 }
 
-type Authed = { userId: string; email: string; profile: Profile };
+type Authed = Viewer & { profile: Profile };
 
 async function requireActive(): Promise<Authed> {
   const viewer = await getViewer();
@@ -65,14 +66,20 @@ export async function requireParticipant(): Promise<Authed> {
   return viewer;
 }
 
-export async function requireAdmin(): Promise<Authed> {
+export async function requireStaffIdentity(): Promise<Authed> {
   const viewer = await requireActive();
   if (!isStaff(viewer.profile.role)) redirect("/aujourdhui");
   return viewer;
 }
 
+export async function requireAdmin(): Promise<Authed> {
+  const viewer = await requireStaffIdentity();
+  if (!(await isAdminMfaVerified(viewer.userId, viewer.sessionId))) redirect("/connexion/code-admin");
+  return viewer;
+}
+
 export async function requireSuperAdmin(): Promise<Authed> {
-  const viewer = await requireActive();
+  const viewer = await requireAdmin();
   if (viewer.profile.role !== "super_admin") redirect(isStaff(viewer.profile.role) ? "/admin" : "/aujourdhui");
   return viewer;
 }

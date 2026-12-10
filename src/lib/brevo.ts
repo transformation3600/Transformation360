@@ -7,19 +7,45 @@ import { escapeHtml } from "@/lib/security";
 // de Supabase Auth, configuré avec le SMTP de Brevo : voir le README.)
 
 type Mail = { to: string; toName?: string; subject: string; html: string; attachment?: { name: string; content: string } };
+type MailCta = { label: string; url: string };
+type MailTemplate = { preheader: string; eyebrow: string; title: string; bodyHtml: string; cta?: MailCta; footer?: string };
 
-function layout(title: string, bodyHtml: string, cta?: { label: string; url: string }) {
-  return `<!doctype html><html lang="fr"><body style="margin:0;background:#F6F5F1;font-family:Poppins,Helvetica,Arial,sans-serif;color:#0A1F44">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:24px;overflow:hidden">
-<tr><td style="background:#004AAD;padding:28px 32px;color:#ffffff;font-size:15px;font-weight:700;letter-spacing:.04em">TRANSFORMATION <span style="color:#FF914D">360</span></td></tr>
-<tr><td style="padding:32px">
-<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#0A2F6E">${title}</h1>
-<div style="font-size:15px;line-height:1.7;color:#3A4660">${bodyHtml}</div>
-${cta ? `<p style="margin:28px 0 0"><a href="${cta.url}" style="display:inline-block;background:#FF914D;color:#3B1B03;text-decoration:none;font-weight:600;padding:14px 24px;border-radius:14px">${cta.label}</a></p>` : ""}
+function layout({ preheader, eyebrow, title, bodyHtml, cta, footer }: MailTemplate) {
+  const action = cta
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr><td align="center" bgcolor="#FF914D" style="border-radius:10px">
+<a href="${escapeHtml(cta.url)}" style="display:inline-block;padding:15px 24px;border:1px solid #FF914D;border-radius:10px;color:#351B08;font-size:15px;font-weight:700;line-height:1.2;text-decoration:none">${escapeHtml(cta.label)}</a>
+</td></tr></table>`
+    : "";
+  const footerText = footer ?? "Planifier · Optimiser · Réussir";
+
+  return `<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background-color:#F3F5F9;color:#142744;font-family:Arial,Helvetica,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(preheader)}&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F3F5F9" style="width:100%;background-color:#F3F5F9">
+<tr><td align="center" style="padding:30px 14px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
+<tr><td style="padding:0 8px 18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="font-size:17px;font-weight:700;letter-spacing:.045em;color:#0A2F6E">TRANSFORMATION <span style="color:#FF914D">360</span>
+<div style="padding-top:5px;font-size:10px;font-weight:600;letter-spacing:.13em;color:#74819A">PLANIFIER · OPTIMISER · RÉUSSIR</div></td>
+<td align="right" style="font-size:11px;font-weight:700;letter-spacing:.08em;color:#71809A">ESPACE T360</td>
+</tr></table>
 </td></tr>
-<tr><td style="padding:20px 32px;border-top:1px solid #EEECE6;font-size:12px;line-height:1.6;color:#7B859B">Planifier - Optimiser - Réussir. La plateforme ne détient jamais ton argent : ton épargne reste là où tu la places.</td></tr>
-</table></td></tr></table></body></html>`;
+<tr><td style="height:4px;background-color:#FF914D;font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td bgcolor="#FFFFFF" style="padding:38px 40px 40px;background-color:#FFFFFF;border:1px solid #E5EAF1;border-top:0;border-radius:0 0 18px 18px">
+<p style="margin:0 0 12px;color:#C45B17;font-size:11px;font-weight:700;letter-spacing:.13em;line-height:1.4">${escapeHtml(eyebrow.toUpperCase())}</p>
+<h1 style="margin:0 0 20px;color:#0A2F6E;font-size:28px;font-weight:700;line-height:1.25;letter-spacing:-.02em">${escapeHtml(title)}</h1>
+<div style="color:#43516A;font-size:15px;line-height:1.75">${bodyHtml}</div>
+${action}
+</td></tr>
+<tr><td align="center" style="padding:22px 18px 0;color:#77839A;font-size:12px;line-height:1.65">
+<strong style="color:#52617A">TRANSFORMATION 360</strong><br>${escapeHtml(footerText)}
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
 }
 
 async function send(mail: Mail): Promise<boolean> {
@@ -44,19 +70,23 @@ async function send(mail: Mail): Promise<boolean> {
 }
 
 export function sendWelcomeEmail(to: string, firstName: string) {
-  const name = escapeHtml(firstName);
   return send({
     to,
     toName: firstName,
     subject: "Bienvenue sur TRANSFORMATION 360",
-    html: layout(
-      `Bienvenue, ${name}.`,
-      `<p style="margin:0 0 12px">Ton compte est actif. À partir de maintenant, tout se joue en quelques minutes par jour :</p>
-       <p style="margin:0 0 6px"><strong>Le matin</strong> — écris un à cinq objectifs et ton plan d’action.</p>
-       <p style="margin:0 0 6px"><strong>Le soir</strong> — coche tes actions, note ton reporting et ton épargne.</p>
-       <p style="margin:0">Ajoute la plateforme à l’écran d’accueil de ton téléphone pour recevoir les rappels.</p>`,
-      { label: "Ouvrir ma fiche du jour", url: `${env.siteUrl}/aujourdhui` },
-    ),
+    html: layout({
+      preheader: "Ton compte est actif. Voici comment démarrer sur TRANSFORMATION 360.",
+      eyebrow: "Bienvenue dans ton espace",
+      title: `Bienvenue, ${firstName}.`,
+      bodyHtml: `<p style="margin:0 0 18px">Ton compte est prêt. Quelques minutes chaque jour suffisent pour transformer tes intentions en actions.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">
+<tr><td valign="top" width="76" style="padding:12px 0;border-top:1px solid #E8EDF4;color:#C45B17;font-size:12px;font-weight:700;letter-spacing:.08em">LE MATIN</td><td style="padding:12px 0;border-top:1px solid #E8EDF4">Choisis tes objectifs et prépare ton plan d’action.</td></tr>
+<tr><td valign="top" width="76" style="padding:12px 0;border-top:1px solid #E8EDF4;color:#C45B17;font-size:12px;font-weight:700;letter-spacing:.08em">LE SOIR</td><td style="padding:12px 0;border-top:1px solid #E8EDF4">Fais le point sur tes actions, tes finances et ton épargne.</td></tr>
+</table>
+<p style="margin:18px 0 0">Tu peux aussi ajouter la plateforme à l’écran d’accueil de ton téléphone pour retrouver facilement ton espace.</p>`,
+      cta: { label: "Ouvrir ma fiche du jour", url: `${env.siteUrl}/aujourdhui` },
+      footer: "La plateforme ne détient jamais ton argent : ton épargne reste là où tu la places.",
+    }),
   });
 }
 
@@ -65,11 +95,14 @@ export function sendNudgeEmail(to: string, firstName: string, message: string) {
     to,
     toName: firstName,
     subject: "On t’attend sur TRANSFORMATION 360",
-    html: layout(
-      `${escapeHtml(firstName)}, on reprend ?`,
-      `<p style="margin:0">${escapeHtml(message)}</p>`,
-      { label: "Reprendre mon suivi", url: `${env.siteUrl}/aujourdhui` },
-    ),
+    html: layout({
+      preheader: "Ton espace t’attend. Reprends ton suivi à ton rythme.",
+      eyebrow: "Un petit pas aujourd’hui",
+      title: `${firstName}, on reprend ?`,
+      bodyHtml: `<p style="margin:0">${escapeHtml(message)}</p>`,
+      cta: { label: "Reprendre mon suivi", url: `${env.siteUrl}/aujourdhui` },
+      footer: "La régularité se construit un jour à la fois.",
+    }),
   });
 }
 
@@ -78,12 +111,53 @@ export function sendStaffInviteEmail(to: string, firstName: string) {
     to,
     toName: firstName,
     subject: "Ton accès à l’administration TRANSFORMATION 360",
-    html: layout(
-      `Bienvenue dans l’équipe, ${escapeHtml(firstName)}.`,
-      `<p style="margin:0 0 12px">Un accès administrateur vient d’être créé pour cette adresse.</p>
-       <p style="margin:0">Pour ta première connexion, choisis « Mot de passe oublié » et définis ton mot de passe avec le code reçu par mail, ou connecte-toi avec Google si cette adresse est un compte Google.</p>`,
-      { label: "Définir mon mot de passe", url: `${env.siteUrl}/mot-de-passe-oublie` },
-    ),
+    html: layout({
+      preheader: "Ton accès administrateur est prêt : définis ton mot de passe pour commencer.",
+      eyebrow: "Accès à l’administration",
+      title: `Bienvenue dans l’équipe, ${firstName}.`,
+      bodyHtml: `<p style="margin:0 0 16px">Un accès administrateur vient d’être créé pour cette adresse.</p>
+<p style="margin:0 0 16px">Pour ta première connexion, définis ton mot de passe avec le code reçu par e-mail. Ensuite, chaque connexion à l’administration sera protégée par un code de vérification à usage unique.</p>
+<p style="margin:0;padding:14px 16px;background-color:#F3F6FB;border-left:3px solid #FF914D;border-radius:4px;color:#43516A;font-size:13px">Ne partage jamais tes codes de connexion, même avec un membre de l’équipe.</p>`,
+      cta: { label: "Définir mon mot de passe", url: `${env.siteUrl}/mot-de-passe-oublie` },
+      footer: "Ce message concerne un accès privilégié à la plateforme.",
+    }),
+  });
+}
+
+export function sendAdminLoginCode(to: string, firstName: string, code: string) {
+  return send({
+    to,
+    toName: firstName,
+    subject: "Ton code de connexion à l’administration · TRANSFORMATION 360",
+    html: layout({
+      preheader: "Ton code de vérification administrateur expire dans 10 minutes.",
+      eyebrow: "Vérification de sécurité",
+      title: "Confirme ta connexion.",
+      bodyHtml: `<p style="margin:0 0 18px">Saisis ce code à usage unique pour terminer ta connexion à l’administration :</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#F3F6FB" style="padding:20px 12px;border:1px solid #E5EAF1;border-radius:12px">
+<div style="margin-bottom:8px;color:#71809A;font-size:10px;font-weight:700;letter-spacing:.16em">CODE DE CONNEXION</div>
+<div style="color:#0A2F6E;font-family:Arial,Helvetica,sans-serif;font-size:34px;font-weight:700;letter-spacing:.28em;line-height:1.3">${code}</div>
+</td></tr></table>
+<p style="margin:18px 0 0">Ce code expire dans <strong>10 minutes</strong> et ne peut être utilisé qu’une fois. Si tu n’es pas à l’origine de cette demande, ignore ce message et change ton mot de passe.</p>`,
+      footer: "Ne transfère pas ce code. L’équipe ne te le demandera jamais.",
+    }),
+  });
+}
+
+export function sendAdminEmailRecoveryNotice(to: string, firstName: string, newEmail: string) {
+  return send({
+    to,
+    toName: firstName,
+    subject: "Modification de l’adresse de ton compte administrateur",
+    html: layout({
+      preheader: "L’adresse e-mail de ton compte administrateur a été modifiée.",
+      eyebrow: "Alerte de sécurité",
+      title: "Adresse de connexion modifiée.",
+      bodyHtml: `<p style="margin:0 0 18px">Après vérification par un super-administrateur, l’adresse de connexion de ton compte a été remplacée par :</p>
+<p style="margin:0 0 18px;padding:14px 16px;background-color:#F3F6FB;border-radius:8px;color:#0A2F6E;font-weight:700;word-break:break-word">${escapeHtml(newEmail)}</p>
+<p style="margin:0">Toutes les sessions précédentes ont été invalidées. Si tu n’es pas à l’origine de ce changement, contacte immédiatement l’équipe par ton canal habituel.</p>`,
+      footer: "Cette notification concerne la sécurité de ton compte administrateur.",
+    }),
   });
 }
 
@@ -93,12 +167,15 @@ export function sendMonthlyReportEmail(to: string, firstName: string, monthLabel
     to,
     toName: firstName,
     subject: `Ton rapport de ${monthLabel.toLowerCase()} · TRANSFORMATION 360`,
-    html: layout(
-      `${escapeHtml(firstName)}, voici ton rapport de ${escapeHtml(monthLabel.toLowerCase())}.`,
-      `<p style="margin:0 0 12px">Tu le trouveras en pièce jointe, au format PDF : tes fiches du jour, ton reporting financier, ton épargne et ta planification du mois.</p>
-       <p style="margin:0">Prends cinq minutes pour le relire : c’est en regardant le mois écoulé qu’on prépare bien le suivant.</p>`,
-      { label: "Ouvrir la plateforme", url: `${env.siteUrl}/reporting` },
-    ),
+    html: layout({
+      preheader: `Ton bilan de ${monthLabel.toLowerCase()} est disponible en pièce jointe.`,
+      eyebrow: "Ton bilan mensuel",
+      title: `${firstName}, voici ton rapport de ${monthLabel.toLowerCase()}.`,
+      bodyHtml: `<p style="margin:0 0 16px">Ton rapport PDF est joint à ce message. Tu y retrouveras tes fiches du jour, ton reporting financier, ton épargne et ta planification du mois.</p>
+<p style="margin:0">Prends quelques minutes pour relire tes progrès et préparer la suite.</p>`,
+      cta: { label: "Ouvrir mon reporting", url: `${env.siteUrl}/reporting` },
+      footer: "Ton rapport est personnel : conserve cette pièce jointe dans un endroit sûr.",
+    }),
     attachment: pdf,
   });
 }

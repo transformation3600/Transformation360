@@ -12,6 +12,7 @@ const ERRORS: Record<string, string> = {
   google: "La connexion avec Google n’a pas abouti. Réessaie.",
   config: "La plateforme n’est pas encore reliée à sa base de données.",
   lien: "Ce lien de connexion a expiré. Réessaie.",
+  admin_password: "Pour accéder à l’administration, connecte-toi avec ton adresse e-mail et ton mot de passe, puis saisis le code reçu par e-mail.",
 };
 
 export default async function Page({ searchParams }: PageProps<"/connexion">) {

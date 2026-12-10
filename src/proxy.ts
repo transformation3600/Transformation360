@@ -116,7 +116,7 @@ export async function proxy(request: NextRequest) {
   };
 
   if (!signedIn && matches(path, PRIVATE)) return redirectTo("/connexion", true);
-  if (signedIn && matches(path, GUEST_ONLY)) return redirectTo("/aujourdhui");
+  if (signedIn && path !== "/connexion/code-admin" && matches(path, GUEST_ONLY)) return redirectTo("/aujourdhui");
 
   response.headers.set("Content-Security-Policy", csp);
   return response;

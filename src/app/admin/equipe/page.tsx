@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RemoveStaffButton, StaffForm } from "@/components/admin/actions";
+import { RemoveStaffButton, StaffEmailRecoveryForm, StaffForm } from "@/components/admin/actions";
 import { AdminTitle } from "@/components/admin/title";
 import { Badge, Card, CardTitle } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/dal";
@@ -19,7 +19,7 @@ export default async function TeamPage() {
 
   return (
     <>
-      <AdminTitle title="Équipe" accent="d’administration.">Seul le super-administrateur peut créer ou retirer un administrateur.</AdminTitle>
+      <AdminTitle title="Équipe" accent="d’administration.">Seul un super-administrateur peut gérer l’équipe ou récupérer un compte après vérification d’identité.</AdminTitle>
       <div className="grid gap-4 stagger lg:grid-cols-2 lg:items-start">
         <div className="space-y-4">
           <Card>
@@ -34,7 +34,12 @@ export default async function TeamPage() {
                     </p>
                     <p className="truncate text-[13px] text-muted">{s.email}</p>
                   </div>
-                  {s.role === "admin" && s.id !== me.userId && <RemoveStaffButton id={s.id} name={`${s.first_name} ${s.last_name}`} />}
+                  {s.id !== me.userId && (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <StaffEmailRecoveryForm id={s.id} name={`${s.first_name} ${s.last_name}`} email={s.email} />
+                      {s.role === "admin" && <RemoveStaffButton id={s.id} name={`${s.first_name} ${s.last_name}`} />}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

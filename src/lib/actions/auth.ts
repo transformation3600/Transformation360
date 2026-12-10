@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sendWelcomeEmail } from "@/lib/brevo";
-import { getViewer, homeFor, requireParticipant } from "@/lib/dal";
+import { getViewer, homeFor, isStaff, requireParticipant } from "@/lib/dal";
+import { sendAdminEmailOtp } from "@/lib/admin-mfa";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
 import { botCheck, rateLimit, safeNext, verifyTurnstile } from "@/lib/security";
@@ -116,6 +117,15 @@ export async function loginAction(_: ActionResult, form: FormData): Promise<Acti
 
   const next = safeNext(form.get("next"), "");
   const viewer = await getViewer();
+  if (viewer?.profile?.status === "active" && isStaff(viewer.profile.role)) {
+    const sent = await sendAdminEmailOtp({
+      userId: viewer.userId,
+      email: viewer.profile.email,
+      firstName: viewer.profile.first_name,
+      sessionId: viewer.sessionId,
+    });
+    redirect(sent ? "/connexion/code-admin" : "/connexion/code-admin?erreur=envoi");
+  }
   const home = homeFor(viewer);
   redirect(next && home !== "/suspendu" && home !== "/activation" ? next : home);
 }

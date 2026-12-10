@@ -24,7 +24,7 @@ pnpm dev
 | `pnpm build` | build de production |
 | `pnpm typecheck` | vérification TypeScript |
 | `pnpm lint` | ESLint |
-| `pnpm test:db` | 63 vérifications des migrations, des règles métier et de la RLS (PGlite, sans connexion) |
+| `pnpm test:db` | Vérifications des migrations, des règles métier et de la RLS (PGlite, sans connexion) |
 | `pnpm admin:create` | crée le premier super-administrateur |
 
 ## Architecture
@@ -57,12 +57,12 @@ Rôles : `participant`, `admin`, `super_admin`. Les leçons, ressentis et le dé
 ### 1. Supabase
 
 1. Créer le projet (région proche des utilisateurs, par exemple `eu-west`).
-2. Exécuter dans l'ordre, dans l'éditeur SQL, les fichiers de `supabase/migrations` : `0001_schema.sql`, `0002_functions.sql`, `0003_security.sql`, `0004_seed.sql`.
+2. Exécuter dans l'ordre tous les fichiers de `supabase/migrations`, de `0001_schema.sql` à `0007_admin_email_otp.sql` (ou utiliser `pnpm db:reset` en local).
 3. **Authentication > Providers > Email** : laisser « Confirm email » **activé** (l'inscription par code passe par le serveur, qui confirme lui-même l'adresse ; cette option bloque les inscriptions directes sur l'API). Activer la protection contre les mots de passe compromis si l'offre le permet.
 4. **Authentication > Providers > Google** : renseigner l'identifiant et le secret OAuth créés dans Google Cloud Console. URI de redirection à déclarer chez Google : `https://<projet>.supabase.co/auth/v1/callback`.
 5. **Authentication > URL Configuration** : Site URL = `https://<domaine>` ; Redirect URLs = `https://<domaine>/auth/callback`.
 6. **Authentication > SMTP Settings** : SMTP Brevo (`smtp-relay.brevo.com`, port 587, identifiants SMTP Brevo).
-7. **Authentication > Email Templates > Reset Password** : le message doit afficher le code à 6 chiffres, par exemple `Ton code : {{ .Token }}` (et non un lien).
+7. **Authentication > Email Templates > Reset Password** : coller le contenu de [supabase/email-templates/recovery.html](./supabase/email-templates/recovery.html). Le modèle doit conserver `{{ .Token }}` pour afficher le code à 6 chiffres (et non un lien).
 8. **Rappels** : activer les extensions `pg_cron` et `pg_net`, puis exécuter le bloc commenté à la fin de `0004_seed.sql` en remplaçant `<DOMAINE>` et `<CRON_SECRET>`.
 
 ### 2. Brevo
@@ -82,6 +82,8 @@ Reporter les deux clés dans `NEXT_PUBLIC_VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KE
 Importer le dépôt, puis renseigner toutes les variables de `.env.example` dans **Settings > Environment Variables**. `NEXT_PUBLIC_SITE_URL` doit valoir l'adresse publique exacte (`https://<domaine>`). Cette adresse sert aussi aux URL canoniques et au sitemap.
 
 La page d'accueil fournit les métadonnées Open Graph et Twitter, avec une image de partage générée automatiquement. Le sitemap ne référence que l'accueil et la politique de confidentialité ; les espaces de compte et d'administration ne sont pas destinés à l'indexation.
+
+L’accès à l’administration exige un mot de passe puis un code à usage unique envoyé par Brevo. Les variables `BREVO_API_KEY` et `BREVO_SENDER_EMAIL` doivent donc être configurées, et la migration `0007_admin_email_otp.sql` doit être appliquée en production.
 
 ### 5. Cloudflare
 

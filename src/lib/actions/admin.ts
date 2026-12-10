@@ -2,13 +2,13 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { sendNudgeEmail, sendStaffInviteEmail } from "@/lib/brevo";
+import { sendAdminEmailRecoveryNotice, sendNudgeEmail, sendStaffInviteEmail } from "@/lib/brevo";
 import { requireAdmin, requireSuperAdmin } from "@/lib/dal";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
 import { broadcast } from "@/lib/messaging";
 import { pushToUsers } from "@/lib/push";
 import { forgetBan } from "@/lib/ban";
-import { rateLimit } from "@/lib/security";
+import { rateLimit, strictRateLimit } from "@/lib/security";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { youtubeId } from "@/lib/youtube";
@@ -206,6 +206,66 @@ export async function removeStaffAction(userId: string): Promise<ActionResult> {
   if (error) return { ok: false, message: GENERIC_ERROR };
   revalidatePath("/admin/equipe");
   return { ok: true };
+}
+
+export async function recoverStaffEmailAction(_: ActionResult, form: FormData): Promise<ActionResult> {
+  const me = await requireSuperAdmin();
+  const userId = str(form, "user_id");
+  const email = emailSchema.safeParse(str(form, "new_email"));
+  if (!isUuid(userId) || userId === me.userId) return BAD;
+  if (!email.success) return { ok: false, fields: { new_email: "Adresse mail invalide." } };
+  if (str(form, "verified") !== "yes") {
+    return { ok: false, message: "Confirme la vérification d’identité avant de continuer." };
+  }
+  if (!(await strictRateLimit("admin-email-recovery-ip", 5, 3600))) return { ok: false, message: "Trop de tentatives. Réessaie plus tard." };
+  if (!(await strictRateLimit("admin-email-recovery-actor", 3, 3600, me.userId))) return { ok: false, message: "Trop de réinitialisations. Réessaie plus tard." };
+
+  const admin = createAdminClient();
+  const { data: target, error: targetError } = await admin
+    .from("profiles")
+    .select("email, first_name, role")
+    .eq("id", userId)
+    .maybeSingle();
+  if (targetError) {
+    console.error("Could not load staff account for email recovery.", targetError);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+  if (!target || !["admin", "super_admin"].includes(target.role)) return BAD;
+  if (email.data === target.email) return { ok: false, fields: { new_email: "Saisis une nouvelle adresse mail." } };
+
+  const { error: authError } = await admin.auth.admin.updateUserById(userId, {
+    email: email.data,
+    email_confirm: true,
+  });
+  if (authError) {
+    console.error("Supabase Auth email recovery failed.", authError);
+    return { ok: false, fields: { new_email: "Cette adresse est déjà utilisée ou ne peut pas être modifiée." } };
+  }
+
+  const { error: recoveryError } = await admin.rpc("complete_admin_email_recovery", {
+    p_actor: me.userId,
+    p_target: userId,
+    p_old_email: target.email,
+    p_new_email: email.data,
+  });
+  if (recoveryError) {
+    console.error("Admin email recovery transaction failed.", recoveryError);
+    const { error: rollbackError } = await admin.auth.admin.updateUserById(userId, {
+      email: target.email,
+      email_confirm: true,
+    });
+    if (rollbackError) {
+      console.error("Supabase Auth email rollback failed after recovery error.", rollbackError);
+      return { ok: false, message: "La mise à jour est incomplète. Contacte immédiatement l’assistance." };
+    }
+    return { ok: false, message: "La réinitialisation n’a pas abouti. Réessaie." };
+  }
+
+  if (!(await sendAdminEmailRecoveryNotice(target.email, target.first_name, email.data))) {
+    console.error("Could not send admin email recovery notice to the previous address.");
+  }
+  revalidatePath("/admin/equipe");
+  return { ok: true, message: "Adresse mise à jour, OTP et sessions précédentes révoqués. Le prochain code sera envoyé à la nouvelle adresse." };
 }
 
 // --- Formations vidéo --------------------------------------------------------

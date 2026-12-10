@@ -17,6 +17,15 @@ export async function GET(request: NextRequest) {
   if (error || !data.user) return to("/connexion?erreur=lien");
 
   await securePreexistingAccount(data.user.id);
-  // Les mises en page décident ensuite : activation, espace participant, administration ou compte suspendu.
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, status")
+    .eq("id", data.user.id)
+    .maybeSingle();
+  if (profile?.status === "active" && (profile.role === "admin" || profile.role === "super_admin")) {
+    await supabase.auth.signOut();
+    return to("/connexion?erreur=admin_password");
+  }
+  // Les mises en page décident ensuite : activation, espace participant ou compte suspendu.
   return to(next);
 }

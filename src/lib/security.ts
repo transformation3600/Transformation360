@@ -66,6 +66,30 @@ export async function rateLimit(scope: string, max: number, windowSeconds: numbe
   }
 }
 
+/** Rate limit fail-closed for authentication controls where a bypass is unsafe. */
+export async function strictRateLimit(scope: string, max: number, windowSeconds: number, subject?: string): Promise<boolean> {
+  if (!env.supabaseServiceKey) {
+    console.error(`[${scope}] Rate limiter unavailable: SUPABASE_SERVICE_ROLE_KEY is missing.`);
+    return false;
+  }
+  try {
+    const key = `${scope}:${hash(subject ?? (await clientIp()))}`;
+    const { data, error } = await createAdminClient().rpc("check_rate_limit", {
+      p_key: key,
+      p_max: max,
+      p_window_seconds: windowSeconds,
+    });
+    if (error || typeof data !== "boolean") {
+      console.error(`[${scope}] Rate limiter failed.`, error);
+      return false;
+    }
+    return data;
+  } catch (error) {
+    console.error(`[${scope}] Rate limiter request failed.`, error);
+    return false;
+  }
+}
+
 /** Vérifie un jeton Cloudflare Turnstile. Désactivé tant que le secret n'est pas configuré. */
 export async function verifyTurnstile(token: FormDataEntryValue | null): Promise<boolean> {
   if (!env.turnstileSecret) return true;

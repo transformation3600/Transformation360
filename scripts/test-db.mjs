@@ -55,15 +55,55 @@ const A = "00000000-0000-0000-0000-00000000000a";
 const B = "00000000-0000-0000-0000-00000000000b";
 const C = "00000000-0000-0000-0000-00000000000c";
 const ADM = "00000000-0000-0000-0000-0000000000ad";
+const SA = "00000000-0000-0000-0000-0000000000ae";
+const REC = "00000000-0000-0000-0000-0000000000af";
 await db.exec(`
   insert into auth.users values
     ('${A}','mireille@example.com', now()), ('${B}','kevin@example.com', now()),
-    ('${C}','grace@example.com', now()), ('${ADM}','admin@example.com', now());
+    ('${C}','grace@example.com', now()), ('${ADM}','admin@example.com', now()),
+    ('${SA}','superadmin@example.com', now()), ('${REC}','recovery@example.com', now());
   insert into public.profiles (id, email, first_name, last_name, whatsapp, role)
-    values ('${ADM}','admin@example.com','Équipe','T360','+237600000000','admin');
+    values ('${ADM}','admin@example.com','Équipe','T360','+237600000000','admin'),
+           ('${SA}','superadmin@example.com','Super','Admin','+237600000001','super_admin'),
+           ('${REC}','recovery@example.com','Admin','Recovery','+237600000002','admin');
   insert into public.access_codes (code, session_name, seats) values ('T360-YDE-01','Yaoundé',2), ('T360-OFF-01','Inactif',5);
   update public.access_codes set is_active = false where code = 'T360-OFF-01';
 `);
+
+console.log("Second facteur administrateur");
+await db.exec(`insert into public.admin_email_otp_challenges (session_id, user_id, code_hash, expires_at)
+  values ('test-admin-session','${ADM}','${"a".repeat(64)}', now() + interval '10 minutes')`);
+const otpResult = (await db.query(`select public.consume_admin_email_otp(
+  '${ADM}', 'test-admin-session', '${"a".repeat(64)}', now() + interval '12 hours'
+) as consumed`)).rows[0];
+check("code OTP valide consommé une seule fois", otpResult.consumed === true);
+const otpReplay = (await db.query(`select public.consume_admin_email_otp(
+  '${ADM}', 'test-admin-session', '${"a".repeat(64)}', now() + interval '12 hours'
+) as consumed`)).rows[0];
+check("rejeu du code OTP refusé", otpReplay.consumed === false);
+check("validation OTP journalisée", (await db.query(`select count(*)::int n from public.audit_logs where action = 'security.admin_mfa_verified'`)).rows[0].n === 1);
+await fails("challenge OTP inaccessible au participant", A, `select * from public.admin_email_otp_challenges`, "permission denied");
+await fails("session MFA inaccessible au rôle authenticated", ADM, `select * from public.admin_mfa_sessions`, "permission denied");
+await fails("consommation OTP interdite au client", A, `select public.consume_admin_email_otp('${ADM}','test-admin-session','${"a".repeat(64)}',now() + interval '12 hours')`, "permission denied");
+await db.exec(`insert into public.admin_email_otp_challenges (session_id, user_id, code_hash, expires_at)
+  values ('recovery-admin-session','${REC}','${"b".repeat(64)}', now() + interval '10 minutes');
+  insert into public.admin_mfa_sessions (session_id, user_id, expires_at)
+  values ('recovery-admin-session','${REC}', now() + interval '12 hours')`);
+await db.query(`select public.complete_admin_email_recovery(
+  '${SA}', '${REC}', 'recovery@example.com', 'restored@example.com'
+)`);
+check("récupération super-admin change l’adresse et révoque les sessions", (
+  await db.query(`select email from public.profiles where id='${REC}'`)
+).rows[0].email === "restored@example.com" && (
+  await db.query(`select count(*)::int n from public.admin_mfa_sessions where user_id='${REC}'`)
+).rows[0].n === 0 && (
+  await db.query(`select count(*)::int n from public.admin_email_otp_challenges where user_id='${REC}'`)
+).rows[0].n === 0);
+check("récupération admin journalisée", (
+  await db.query(`select count(*)::int n from public.audit_logs where action='security.admin_email_recovery' and actor_id='${SA}'`)
+).rows[0].n === 1);
+await fails("récupération admin interdite au client", A, `select public.complete_admin_email_recovery('${SA}','${REC}','recovery@example.com','restored@example.com')`, "permission denied");
+await db.exec(`delete from auth.users where id in ('${SA}','${REC}')`);
 
 console.log("Inscription par code");
 await db.exec(`select public.register_participant('${A}','Mireille@Example.com','t360-yde-01','Mireille','Kamga','+237 6 70 10 21 30','Cameroun','Yaoundé','Université de Yaoundé II');`);

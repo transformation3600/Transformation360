@@ -2,11 +2,11 @@
 
 import { Check, Copy } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { EMPTY, FormMessage, Spinner, Submit, TextField } from "@/components/form";
 import { Button, buttonClass } from "@/components/ui";
 import {
-  broadcastAction, createCodeAction, createReminderAction, createStaffAction, createTrainingAction, deleteAccountAction, deleteReminderAction, deleteTrainingAction, liftBanAction,
+  broadcastAction, createCodeAction, createReminderAction, createStaffAction, createTrainingAction, deleteAccountAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
   nudgeAction, removeStaffAction, setStatusAction, toggleCodeAction, toggleReminderAction, toggleTrainingAction,
 } from "@/lib/actions/admin";
 import type { ActionResult } from "@/lib/types";
@@ -106,6 +106,47 @@ export const RemoveStaffButton = ({ id, name }: { id: string; name: string }) =>
     Retirer
   </ActionButton>
 );
+
+export function StaffEmailRecoveryForm({ id, name, email }: { id: string; name: string; email: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
+  const [state, action] = useActionState(recoverStaffEmailAction, EMPTY);
+
+  useEffect(() => {
+    if (state.ok) {
+      dialog.current?.close();
+      router.refresh();
+    }
+  }, [router, state.ok]);
+
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => dialog.current?.showModal()}>
+        Récupérer l’accès
+      </Button>
+      <dialog ref={dialog} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-card bg-surface p-6 text-ink">
+        <h2 className="text-xl font-semibold tracking-tight text-navy">Récupérer le compte de {name}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Adresse actuelle : {email}. Cette action change l’adresse d’authentification, invalide ses sessions OTP et sera inscrite au journal.
+          Une alerte sera aussi envoyée à l’ancienne adresse. À effectuer uniquement après vérification d’identité en dehors de la plateforme.
+        </p>
+        <form action={action} className="mt-4 space-y-4" noValidate>
+          <input type="hidden" name="user_id" value={id} />
+          <TextField label="Nouvelle adresse mail" name="new_email" type="email" autoComplete="email" required error={state.fields?.new_email} />
+          <label className="flex items-start gap-3 text-sm leading-relaxed">
+            <input type="checkbox" name="verified" value="yes" required className="mt-1 size-4 accent-[var(--color-brand)]" />
+            <span>Je confirme avoir vérifié l’identité de cette personne et son droit à cette adresse.</span>
+          </label>
+          <FormMessage state={state} />
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" onClick={() => dialog.current?.close()}>Annuler</Button>
+            <Submit variant="danger" size="md">Changer l’adresse</Submit>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
 
 export function CodeForm() {
   const [state, action] = useActionState(createCodeAction, EMPTY);
