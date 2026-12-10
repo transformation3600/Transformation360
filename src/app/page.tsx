@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, Phone } from "lucide-react";
-import type { Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import heroSaving from "@/assets/hero-epargne.webp";
@@ -14,6 +14,12 @@ import { getViewer, homeFor } from "@/lib/dal";
 
 // La barre du navigateur mobile prend la couleur de la hero.
 export const viewport: Viewport = { themeColor: "#0a2f6e" };
+export const metadata: Metadata = {
+  title: "TRANSFORMATION 360 — Planifier, Optimiser, Réussir",
+  description:
+    "Transforme tes objectifs en résultats : planification quotidienne, suivi financier et Challenge Épargne 2027 dans une seule plateforme.",
+  alternates: { canonical: "/" },
+};
 
 const TOOLS: Array<{ n: string; title: string; text: string; thumb?: StaticImageData }> = [
   { n: "01", title: "La fiche du jour", text: "Un à cinq objectifs le matin, chacun avec son plan d’action. Le soir, tu coches, tu notes ton niveau, ta leçon et ton ressenti." },

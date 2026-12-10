@@ -1,7 +1,8 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { cx } from "@/lib/format";
 import type { ActionResult } from "@/lib/types";
 import { buttonClass, Notice } from "@/components/ui";
@@ -40,12 +41,35 @@ type FieldProps = ComponentProps<"input"> & { label: string; error?: string; hin
 
 export function TextField({ label, error, hint, className, ...props }: FieldProps) {
   const id = useId();
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const isPassword = props.type === "password";
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-ink">
         {label}
       </label>
-      <input id={id} {...props} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-e` : undefined} className="field" />
+      <div className={isPassword ? "relative" : undefined}>
+        <input
+          id={id}
+          {...props}
+          type={isPassword && passwordVisible ? "text" : props.type}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-e` : undefined}
+          className={cx("field", isPassword && "pr-12")}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            aria-label={passwordVisible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+            aria-pressed={passwordVisible}
+            onClick={() => setPasswordVisible((visible) => !visible)}
+            disabled={props.disabled}
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted transition-colors hover:text-ink disabled:pointer-events-none disabled:opacity-50"
+          >
+            {passwordVisible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+          </button>
+        )}
+      </div>
       {error ? (
         <p id={`${id}-e`} role="alert" className="mt-1.5 text-[13px] leading-snug text-no">
           {error}

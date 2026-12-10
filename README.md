@@ -79,7 +79,9 @@ Reporter les deux clés dans `NEXT_PUBLIC_VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KE
 
 ### 4. Vercel
 
-Importer le dépôt, puis renseigner toutes les variables de `.env.example` dans **Settings > Environment Variables**. `NEXT_PUBLIC_SITE_URL` doit valoir l'adresse publique exacte (`https://<domaine>`).
+Importer le dépôt, puis renseigner toutes les variables de `.env.example` dans **Settings > Environment Variables**. `NEXT_PUBLIC_SITE_URL` doit valoir l'adresse publique exacte (`https://<domaine>`). Cette adresse sert aussi aux URL canoniques et au sitemap.
+
+La page d'accueil fournit les métadonnées Open Graph et Twitter, avec une image de partage générée automatiquement. Le sitemap ne référence que l'accueil et la politique de confidentialité ; les espaces de compte et d'administration ne sont pas destinés à l'indexation.
 
 ### 5. Cloudflare
 
