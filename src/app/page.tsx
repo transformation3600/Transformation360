@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight, Phone } from "lucide-react";
 import type { Metadata, Viewport } from "next";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import heroSaving from "@/assets/hero-epargne.webp";
 import heroPlanning from "@/assets/hero-planification.webp";
 import heroPhoto from "@/assets/hero.webp";
@@ -38,7 +39,11 @@ const CONTACT_EMAIL = "douanlarodrigue913@gmail.com";
 const CONTACT_EMAIL_LINK = `<!--email_off--><a href="mailto:${CONTACT_EMAIL}" class="mt-3 block w-fit py-1 text-sm text-white/70 underline-offset-4 transition-colors hover:text-white hover:underline">${CONTACT_EMAIL}</a><!--/email_off-->`;
 
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const [viewer, params] = await Promise.all([getViewer(), searchParams]);
+  const params = await searchParams;
+  if (typeof params.code === "string" && params.code.length > 0 && params.code.length <= 2048) {
+    redirect(`/auth/callback?code=${encodeURIComponent(params.code)}`);
+  }
+  const viewer = await getViewer();
   const primary = viewer ? { href: homeFor(viewer), label: "Ouvrir mon espace" } : { href: "/inscription", label: "Créer mon compte avec mon code" };
 
   const pill = "shrink-0 rounded-full bg-accent px-3 py-2.5 text-[13px] font-semibold text-accent-ink transition-[filter,transform] hover:brightness-95 active:scale-[0.97] sm:px-6 sm:py-3 sm:text-sm";

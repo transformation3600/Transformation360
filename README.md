@@ -60,7 +60,7 @@ Rôles : `participant`, `admin`, `super_admin`. Les leçons, ressentis et le dé
 2. Exécuter dans l'ordre tous les fichiers de `supabase/migrations`, de `0001_schema.sql` à `0007_admin_email_otp.sql` (ou utiliser `pnpm db:reset` en local).
 3. **Authentication > Providers > Email** : laisser « Confirm email » **activé** (l'inscription par code passe par le serveur, qui confirme lui-même l'adresse ; cette option bloque les inscriptions directes sur l'API). Activer la protection contre les mots de passe compromis si l'offre le permet.
 4. **Authentication > Providers > Google** : renseigner l'identifiant et le secret OAuth créés dans Google Cloud Console. URI de redirection à déclarer chez Google : `https://<projet>.supabase.co/auth/v1/callback`.
-5. **Authentication > URL Configuration** : Site URL = `https://<domaine>` ; Redirect URLs = `https://<domaine>/auth/callback`.
+5. **Authentication > URL Configuration** : Site URL = `https://<domaine>` ; Redirect URLs = `https://<domaine>/auth/callback`. Pour tester Google sur une Preview Vercel, ajoute aussi son URL exacte suivie de `/auth/callback` et configure `NEXT_PUBLIC_SITE_URL` pour cet environnement. Garde une URL précise en production.
 6. **Authentication > SMTP Settings** : SMTP Brevo (`smtp-relay.brevo.com`, port 587, identifiants SMTP Brevo).
 7. **Authentication > Email Templates > Reset Password** : coller le contenu de [supabase/email-templates/recovery.html](./supabase/email-templates/recovery.html). Le modèle doit conserver `{{ .Token }}` pour afficher le code à 6 chiffres (et non un lien).
 8. **Rappels** : activer les extensions `pg_cron` et `pg_net`, puis exécuter le bloc commenté à la fin de `0004_seed.sql` en remplaçant `<DOMAINE>` et `<CRON_SECRET>`.
