@@ -112,34 +112,14 @@ export function sendStaffInviteEmail(to: string, firstName: string) {
     toName: firstName,
     subject: "Ton accès à l’administration TRANSFORMATION 360",
     html: layout({
-      preheader: "Ton accès administrateur est prêt : définis ton mot de passe pour commencer.",
+      preheader: "Ton accès administrateur est prêt : connecte-toi avec un lien magique.",
       eyebrow: "Accès à l’administration",
       title: `Bienvenue dans l’équipe, ${firstName}.`,
       bodyHtml: `<p style="margin:0 0 16px">Un accès administrateur vient d’être créé pour cette adresse.</p>
-<p style="margin:0 0 16px">Pour ta première connexion, définis ton mot de passe avec le code reçu par e-mail. Ensuite, chaque connexion à l’administration sera protégée par un code de vérification à usage unique.</p>
-<p style="margin:0;padding:14px 16px;background-color:#F3F6FB;border-left:3px solid #FF914D;border-radius:4px;color:#43516A;font-size:13px">Ne partage jamais tes codes de connexion, même avec un membre de l’équipe.</p>`,
-      cta: { label: "Définir mon mot de passe", url: `${env.siteUrl}/mot-de-passe-oublie` },
+<p style="margin:0 0 16px">Pour te connecter, demande un lien magique depuis la page de connexion administrateur. Chaque lien est à usage unique et expire après 10 minutes.</p>
+<p style="margin:0;padding:14px 16px;background-color:#F3F6FB;border-left:3px solid #FF914D;border-radius:4px;color:#43516A;font-size:13px">Ne transfère jamais un lien de connexion, même à un membre de l’équipe.</p>`,
+      cta: { label: "Connexion administrateur", url: `${env.siteUrl}/connexion/admin` },
       footer: "Ce message concerne un accès privilégié à la plateforme.",
-    }),
-  });
-}
-
-export function sendAdminLoginCode(to: string, firstName: string, code: string) {
-  return send({
-    to,
-    toName: firstName,
-    subject: "Ton code de connexion à l’administration · TRANSFORMATION 360",
-    html: layout({
-      preheader: "Ton code de vérification administrateur expire dans 10 minutes.",
-      eyebrow: "Vérification de sécurité",
-      title: "Confirme ta connexion.",
-      bodyHtml: `<p style="margin:0 0 18px">Saisis ce code à usage unique pour terminer ta connexion à l’administration :</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#F3F6FB" style="padding:20px 12px;border:1px solid #E5EAF1;border-radius:12px">
-<div style="margin-bottom:8px;color:#71809A;font-size:10px;font-weight:700;letter-spacing:.16em">CODE DE CONNEXION</div>
-<div style="color:#0A2F6E;font-family:Arial,Helvetica,sans-serif;font-size:34px;font-weight:700;letter-spacing:.28em;line-height:1.3">${code}</div>
-</td></tr></table>
-<p style="margin:18px 0 0">Ce code expire dans <strong>10 minutes</strong> et ne peut être utilisé qu’une fois. Si tu n’es pas à l’origine de cette demande, ignore ce message et change ton mot de passe.</p>`,
-      footer: "Ne transfère pas ce code. L’équipe ne te le demandera jamais.",
     }),
   });
 }

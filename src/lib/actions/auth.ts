@@ -4,10 +4,11 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sendWelcomeEmail } from "@/lib/brevo";
 import { getViewer, homeFor, isStaff, requireParticipant } from "@/lib/dal";
-import { sendAdminEmailOtp } from "@/lib/admin-mfa";
+import { revokeAdminMagicSessions } from "@/lib/admin-auth";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
-import { botCheck, rateLimit, safeNext, verifyTurnstile } from "@/lib/security";
+import { botCheck, clientIp, rateLimit, safeNext, verifyTurnstile } from "@/lib/security";
+import { fingerprint } from "@/lib/ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/types";
@@ -107,6 +108,32 @@ export async function loginAction(_: ActionResult, form: FormData): Promise<Acti
   // Frein supplémentaire par adresse visée, quelle que soit l'IP.
   if (!(await rateLimit("login-email", 10, 900, parsed.data.email))) return { ok: false, message: TOO_MANY };
 
+  if (!env.supabaseServiceKey) {
+    console.error("Password login is unavailable because SUPABASE_SERVICE_ROLE_KEY is missing.");
+    return { ok: false, message: NOT_READY };
+  }
+  const admin = createAdminClient();
+  const { data: staff, error: staffError } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("email", parsed.data.email)
+    .in("role", ["admin", "super_admin"])
+    .maybeSingle();
+  if (staffError) {
+    console.error("Password login could not verify the account role.", staffError);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+  if (staff) {
+    const { error: auditError } = await admin.rpc("write_audit", {
+      p_actor: staff.id,
+      p_action: "security.admin_password_login_blocked",
+      p_target: staff.id,
+      p_meta: { ip_hash: fingerprint(await clientIp()) },
+    });
+    if (auditError) console.error("Blocked admin password login could not be audited.", auditError);
+    return { ok: false, message: "Adresse mail ou mot de passe incorrect." };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) {
@@ -117,14 +144,9 @@ export async function loginAction(_: ActionResult, form: FormData): Promise<Acti
 
   const next = safeNext(form.get("next"), "");
   const viewer = await getViewer();
-  if (viewer?.profile?.status === "active" && isStaff(viewer.profile.role)) {
-    const sent = await sendAdminEmailOtp({
-      userId: viewer.userId,
-      email: viewer.profile.email,
-      firstName: viewer.profile.first_name,
-      sessionId: viewer.sessionId,
-    });
-    redirect(sent ? "/connexion/code-admin" : "/connexion/code-admin?erreur=envoi");
+  if (viewer?.profile && isStaff(viewer.profile.role)) {
+    await supabase.auth.signOut({ scope: "local" });
+    return { ok: false, message: "Adresse mail ou mot de passe incorrect." };
   }
   const home = homeFor(viewer);
   redirect(next && home !== "/suspendu" && home !== "/activation" ? next : home);
@@ -236,6 +258,10 @@ export async function resetPasswordAction(_: ActionResult, form: FormData): Prom
 // ---------------------------------------------------------------------------
 export async function logoutAction() {
   if (isSupabaseConfigured()) {
+    const viewer = await getViewer();
+    if (viewer?.profile && isStaff(viewer.profile.role)) {
+      await revokeAdminMagicSessions(viewer.userId);
+    }
     const supabase = await createClient();
     await supabase.auth.signOut();
   }

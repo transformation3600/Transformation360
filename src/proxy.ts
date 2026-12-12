@@ -14,7 +14,7 @@ import { ipFromHeaders } from "@/lib/ip";
  * fait côté serveur dans lib/dal.ts, puis par la RLS en base. Trois couches.
  */
 
-const PRIVATE = ["/bienvenue", "/aujourdhui", "/fiche", "/planification", "/reporting", "/epargne", "/formations", "/plus", "/admin", "/activation"];
+const PRIVATE = ["/bienvenue", "/aujourdhui", "/fiche", "/planification", "/reporting", "/epargne", "/formations", "/livres", "/plus", "/admin", "/activation"];
 const GUEST_ONLY = ["/connexion", "/inscription", "/mot-de-passe-oublie"];
 
 const matches = (path: string, list: string[]) => list.some((p) => path === p || path.startsWith(`${p}/`));
@@ -22,6 +22,9 @@ const matches = (path: string, list: string[]) => list.some((p) => path === p ||
 function buildCsp(nonce: string) {
   const dev = process.env.NODE_ENV !== "production";
   const supabase = process.env.SUPABASE_URL ?? "";
+  const r2Origin = process.env.R2_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(process.env.R2_ACCOUNT_ID)
+    ? `https://${process.env.R2_ACCOUNT_ID.toLowerCase()}.r2.cloudflarestorage.com`
+    : "";
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
@@ -29,8 +32,8 @@ function buildCsp(nonce: string) {
     // Miniatures et lecteur des formations : YouTube uniquement.
     "img-src 'self' data: blob: https://i.ytimg.com",
     "font-src 'self'",
-    `connect-src 'self' https://challenges.cloudflare.com${dev ? " ws: wss:" : ""}`,
-    "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
+    `connect-src 'self' https://challenges.cloudflare.com${r2Origin ? ` ${r2Origin}` : ""}${dev ? " ws: wss:" : ""}`,
+    "frame-src 'self' https://challenges.cloudflare.com https://www.youtube-nocookie.com",
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",
@@ -115,8 +118,14 @@ export async function proxy(request: NextRequest) {
     return res;
   };
 
-  if (!signedIn && matches(path, PRIVATE)) return redirectTo("/connexion", true);
-  if (signedIn && path !== "/connexion/code-admin" && matches(path, GUEST_ONLY)) return redirectTo("/aujourdhui");
+  if (!signedIn && matches(path, PRIVATE)) {
+    return path === "/admin" || path.startsWith("/admin/")
+      ? redirectTo("/connexion/admin")
+      : redirectTo("/connexion", true);
+  }
+  if (signedIn && path !== "/connexion/code-admin" && path !== "/connexion/admin" && matches(path, GUEST_ONLY)) {
+    return redirectTo("/aujourdhui");
+  }
 
   response.headers.set("Content-Security-Policy", csp);
   return response;

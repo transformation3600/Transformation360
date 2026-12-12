@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck, GraduationCap, ListTodo, LogOut, PiggyBank, Trophy, Wallet, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, GraduationCap, ListTodo, LogOut, PiggyBank, Trophy, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand";
@@ -12,7 +12,8 @@ const TABS: Array<{ href: string; label: string; short?: string; icon: LucideIco
   { href: "/reporting", label: "Reporting", short: "Argent", icon: Wallet, match: ["/reporting"] },
   { href: "/epargne", label: "Épargne", icon: PiggyBank, match: ["/epargne"] },
   { href: "/formations", label: "Formations", icon: GraduationCap, match: ["/formations"], desktopOnly: true },
-  { href: "/plus", label: "Plus", icon: Trophy, match: ["/plus", "/formations"] },
+  { href: "/plus", label: "Plus", icon: Trophy, match: ["/plus", "/formations", "/livres"] },
+  { href: "/livres", label: "Livres", icon: BookOpen, match: ["/livres"], desktopOnly: true },
 ];
 
 const isActive = (path: string, match: string[]) => match.some((m) => path === m || path.startsWith(`${m}/`));

@@ -192,7 +192,7 @@ export async function createStaffAction(_: ActionResult, form: FormData): Promis
   await admin.rpc("write_audit", { p_actor: me.userId, p_action: "staff.create", p_target: created.user.id, p_meta: { email: email.data } });
   await sendStaffInviteEmail(email.data, first);
   revalidatePath("/admin/equipe");
-  return { ok: true, message: "Administrateur créé. Il définit son mot de passe via « Mot de passe oublié »." };
+  return { ok: true, message: "Administrateur créé. Il peut demander un lien de connexion sur la page dédiée." };
 }
 
 export async function removeStaffAction(userId: string): Promise<ActionResult> {

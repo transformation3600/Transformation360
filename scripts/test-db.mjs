@@ -15,8 +15,12 @@ const ok = (name) => { passed++; console.log(`  ✓ ${name}`); };
 const ko = (name, detail) => { failed++; console.log(`  ✗ ${name}${detail ? " — " + detail : ""}`); };
 const check = (name, cond, detail) => (cond ? ok(name) : ko(name, detail));
 
-async function as(userId, fn) {
-  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${userId ?? ""}', false); set role ${userId ? "authenticated" : "anon"};`);
+async function as(userId, fn, sessionId = userId ? `test-session-${userId}` : "") {
+  const claims = JSON.stringify(userId ? { sub: userId, session_id: sessionId } : {});
+  await db.exec(`reset role;
+    select set_config('request.jwt.claim.sub', '${userId ?? ""}', false);
+    select set_config('request.jwt.claims', '${claims}', false);
+    set role ${userId ? "authenticated" : "anon"};`);
   try { return await fn(); } finally { await db.exec("reset role;"); }
 }
 async function fails(name, userId, sql, expected) {
@@ -36,6 +40,8 @@ await db.exec(`
   create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
   grant usage on schema auth to anon, authenticated, service_role;
   grant usage on schema public to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -57,6 +63,8 @@ const C = "00000000-0000-0000-0000-00000000000c";
 const ADM = "00000000-0000-0000-0000-0000000000ad";
 const SA = "00000000-0000-0000-0000-0000000000ae";
 const REC = "00000000-0000-0000-0000-0000000000af";
+const BOOK1 = "00000000-0000-0000-0000-000000000101";
+const BOOK2 = "00000000-0000-0000-0000-000000000102";
 await db.exec(`
   insert into auth.users values
     ('${A}','mireille@example.com', now()), ('${B}','kevin@example.com', now()),
@@ -66,9 +74,34 @@ await db.exec(`
     values ('${ADM}','admin@example.com','Équipe','T360','+237600000000','admin'),
            ('${SA}','superadmin@example.com','Super','Admin','+237600000001','super_admin'),
            ('${REC}','recovery@example.com','Admin','Recovery','+237600000002','admin');
+  select public.grant_admin_magic_session('${ADM}', 'test-session-${ADM}');
+  select public.grant_admin_magic_session('${SA}', 'test-session-${SA}');
+  select public.grant_admin_magic_session('${REC}', 'test-session-${REC}');
   insert into public.access_codes (code, session_name, seats) values ('T360-YDE-01','Yaoundé',2), ('T360-OFF-01','Inactif',5);
   update public.access_codes set is_active = false where code = 'T360-OFF-01';
 `);
+
+console.log("Accès administrateur par lien magique");
+const adminSessionExpiry = (await db.query(`select expires_at from public.admin_magic_sessions where session_id='test-session-${ADM}'`)).rows[0].expires_at;
+check("session magique d’administrateur limitée à 12 heures", new Date(adminSessionExpiry).getTime() <= Date.now() + 12 * 60 * 60 * 1000 + 5000);
+check("session magique journalisée", (await db.query(`select count(*)::int n from public.audit_logs where action='security.admin_magic_link_used' and actor_id='${ADM}'`)).rows[0].n === 1);
+check("mot de passe seul ne donne pas les droits admin", (
+  await as(ADM, () => db.query(`select private.is_admin() as allowed`), "password-session-without-link")
+).rows[0].allowed === false);
+check("lien magique accorde les droits admin", (
+  await rows(ADM, `select private.is_admin() as allowed`)
+)[0].allowed === true);
+check("session magique d’un utilisateur non-admin refusée", (
+  await db.query(`select public.grant_admin_magic_session('${A}', 'participant-session') as granted`)
+).rows[0].granted === false);
+await db.exec(`update public.profiles set status='suspended' where id='${REC}'`);
+check("suspension révoque la session magique", (
+  await db.query(`select count(*)::int n from public.admin_magic_sessions where session_id='test-session-${REC}'`)
+).rows[0].n === 0);
+await db.exec(`update public.profiles set status='active' where id='${REC}'`);
+await db.query(`select public.grant_admin_magic_session('${REC}', 'test-session-${REC}')`);
+await fails("session magique inaccessible au rôle authenticated", ADM, `select * from public.admin_magic_sessions`, "permission denied");
+await fails("création de session magique interdite au client", A, `select public.grant_admin_magic_session('${ADM}', 'forged-session')`, "permission denied");
 
 console.log("Second facteur administrateur");
 await db.exec(`insert into public.admin_email_otp_challenges (session_id, user_id, code_hash, expires_at)
@@ -88,7 +121,8 @@ await fails("consommation OTP interdite au client", A, `select public.consume_ad
 await db.exec(`insert into public.admin_email_otp_challenges (session_id, user_id, code_hash, expires_at)
   values ('recovery-admin-session','${REC}','${"b".repeat(64)}', now() + interval '10 minutes');
   insert into public.admin_mfa_sessions (session_id, user_id, expires_at)
-  values ('recovery-admin-session','${REC}', now() + interval '12 hours')`);
+  values ('recovery-admin-session','${REC}', now() + interval '12 hours');
+  select public.grant_admin_magic_session('${REC}', 'recovery-admin-session')`);
 await db.query(`select public.complete_admin_email_recovery(
   '${SA}', '${REC}', 'recovery@example.com', 'restored@example.com'
 )`);
@@ -98,6 +132,8 @@ check("récupération super-admin change l’adresse et révoque les sessions", 
   await db.query(`select count(*)::int n from public.admin_mfa_sessions where user_id='${REC}'`)
 ).rows[0].n === 0 && (
   await db.query(`select count(*)::int n from public.admin_email_otp_challenges where user_id='${REC}'`)
+).rows[0].n === 0 && (
+  await db.query(`select count(*)::int n from public.admin_magic_sessions where user_id='${REC}'`)
 ).rows[0].n === 0);
 check("récupération admin journalisée", (
   await db.query(`select count(*)::int n from public.audit_logs where action='security.admin_email_recovery' and actor_id='${SA}'`)
@@ -111,6 +147,26 @@ await db.exec(`update public.profiles set created_at = timestamptz '2027-01-01 0
 await as(B, () => db.query(`select public.activate_account('T360-YDE-01','Kevin','Essomba','+237679313642','Cameroun','Douala',null)`));
 await db.exec(`update public.profiles set created_at = timestamptz '2027-01-01 08:00+01', leaderboard_public = false where id = '${B}';`);
 check("deux places prises", (await db.query(`select seats_used from public.access_codes where code='T360-YDE-01'`)).rows[0].seats_used === 2);
+console.log("Bibliothèque de livres");
+await as(ADM, () => db.query(`insert into public.books (id, title, object_key, file_size, is_published, created_by)
+  values ('${BOOK1}', 'Livre publié', 'books/${BOOK1}.pdf', 1024, true, '${ADM}'),
+         ('${BOOK2}', 'Livre brouillon', 'books/${BOOK2}.pdf', 2048, false, '${ADM}')`));
+check("participant actif voit uniquement les livres publiés", (
+  await rows(A, `select id from public.books order by id`)
+).map((book) => book.id).join(",") === BOOK1);
+check("administrateur voit aussi les brouillons", (
+  await rows(ADM, `select count(*)::int n from public.books`)
+)[0].n === 2);
+await fails("participant ne peut pas ajouter un livre", A, `insert into public.books (title, object_key, file_size, created_by)
+  values ('Livre interdit', 'books/00000000-0000-0000-0000-000000000103.pdf', 100, '${A}')`, "row-level security");
+await as(A, () => db.query(`update public.books set is_published = true where id = '${BOOK2}'`));
+check("participant ne peut pas publier un brouillon", (
+  await db.query(`select is_published from public.books where id='${BOOK2}'`)
+).rows[0].is_published === false);
+await fails("clé R2 liée à l’identifiant du livre", ADM, `insert into public.books (id, title, object_key, file_size, created_by)
+  values ('00000000-0000-0000-0000-000000000103', 'Clé incorrecte', 'books/${BOOK2}.pdf', 100, '${ADM}')`, "books_object_key_matches_id");
+await fails("fichier de plus de 50 Mo refusé", ADM, `insert into public.books (title, object_key, file_size, created_by)
+  values ('Trop gros', 'books/00000000-0000-0000-0000-000000000104.pdf', 52428801, '${ADM}')`, "books_file_size_limit");
 await fails("code complet refusé", C, `select public.activate_account('T360-YDE-01','Grâce','Ndzi','+237682384146','Cameroun',null,null)`, "CODE_FULL");
 await fails("code inactif refusé", C, `select public.activate_account('T360-OFF-01','Grâce','Ndzi','+237682384146','Cameroun',null,null)`, "CODE_INACTIVE");
 await fails("code inexistant refusé", C, `select public.activate_account('NOPE-0000','Grâce','Ndzi','+237682384146','Cameroun',null,null)`, "CODE_NOT_FOUND");

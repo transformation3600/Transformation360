@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { isAdminMfaVerified } from "@/lib/admin-mfa";
+import { isAdminMagicSessionVerified } from "@/lib/admin-auth";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import type { Profile, Role } from "@/lib/types";
@@ -74,7 +74,7 @@ export async function requireStaffIdentity(): Promise<Authed> {
 
 export async function requireAdmin(): Promise<Authed> {
   const viewer = await requireStaffIdentity();
-  if (!(await isAdminMfaVerified(viewer.userId, viewer.sessionId))) redirect("/connexion/code-admin");
+  if (!(await isAdminMagicSessionVerified(viewer.userId, viewer.sessionId))) redirect("/connexion/admin");
   return viewer;
 }
 

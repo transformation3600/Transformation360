@@ -1,4 +1,4 @@
-import { ChevronRight, GraduationCap, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { BookOpen, ChevronRight, GraduationCap, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Page, PageHeader } from "@/components/app/shell";
@@ -71,6 +71,7 @@ export default async function PlusPage() {
           <nav className="mt-5 divide-y divide-line border-t border-line">
             {[
               { href: "/formations", label: "Formations vidéo", icon: GraduationCap },
+              { href: "/livres", label: "Livres", icon: BookOpen },
               { href: "/plus/profil", label: "Mon profil, mes rappels, mon mot de passe", icon: UserRound },
               { href: "/confidentialite", label: "Confidentialité et données personnelles", icon: ShieldCheck },
             ].map((l) => (

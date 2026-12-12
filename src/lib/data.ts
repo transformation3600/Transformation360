@@ -1,7 +1,7 @@
 import "server-only";
 import { addDays } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
-import type { Enrollment, LeaderRow, SavingsEntry, SheetObjective, Stats, Training, Transaction } from "@/lib/types";
+import type { Book, Enrollment, LeaderRow, SavingsEntry, SheetObjective, Stats, Training, Transaction } from "@/lib/types";
 
 // Lectures du participant. Toutes passent par le client de session : la RLS
 // garantit qu'on ne lit jamais que ses propres lignes, même en cas d'erreur ici.
@@ -148,4 +148,32 @@ export async function getTraining(id: string): Promise<Training | null> {
   const supabase = await createClient();
   const { data } = await supabase.from("trainings").select(TRAINING).eq("id", id).maybeSingle<Training>();
   return data ?? null;
+}
+
+/** Bibliothèque publiée pour les participants ; l'accès est filtré par RLS. */
+export async function getBooks(): Promise<Book[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("books")
+    .select("id, title, description, file_size, is_published, created_at")
+    .order("created_at", { ascending: false });
+  if (error) {
+    console.error("Could not load the book library.", error);
+    throw new Error("La bibliothèque n’est pas disponible pour le moment.");
+  }
+  return (data ?? []) as Book[];
+}
+
+export async function getBook(id: string): Promise<Book | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("books")
+    .select("id, title, description, file_size, is_published, created_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) {
+    console.error("Could not load a book from the library.", error);
+    throw new Error("Ce livre n’est pas disponible pour le moment.");
+  }
+  return data as Book | null;
 }

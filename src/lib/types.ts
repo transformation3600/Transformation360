@@ -105,6 +105,7 @@ export type ActionResult = {
   ok: boolean;
   message?: string;
   fields?: Record<string, string>;
+  requiresTurnstile?: boolean;
 };
 
 export type Training = {
@@ -112,6 +113,15 @@ export type Training = {
   title: string;
   description: string | null;
   youtube_id: string;
+  is_published: boolean;
+  created_at: string;
+};
+
+export type Book = {
+  id: string;
+  title: string;
+  description: string | null;
+  file_size: number;
   is_published: boolean;
   created_at: string;
 };

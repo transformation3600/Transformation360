@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, GraduationCap, KeyRound, LayoutDashboard, LineChart, LogOut, ShieldAlert, ShieldCheck, Trophy, Users, type LucideIcon } from "lucide-react";
+import { Bell, BookOpen, GraduationCap, KeyRound, LayoutDashboard, LineChart, LogOut, ShieldAlert, ShieldCheck, Trophy, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand";
@@ -13,6 +13,7 @@ const LINKS: Array<{ href: string; label: string; icon: LucideIcon; superOnly?: 
   { href: "/admin/suivi", label: "Suivi", icon: LineChart },
   { href: "/admin/rappels", label: "Rappels", icon: Bell },
   { href: "/admin/formations", label: "Formations", icon: GraduationCap },
+  { href: "/admin/livres", label: "Livres", icon: BookOpen },
   { href: "/admin/classement", label: "Classement", icon: Trophy },
   { href: "/admin/equipe", label: "Équipe", icon: ShieldCheck, superOnly: true },
   { href: "/admin/securite", label: "Sécurité", icon: ShieldAlert, superOnly: true },
