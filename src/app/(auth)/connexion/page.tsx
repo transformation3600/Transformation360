@@ -12,7 +12,7 @@ const ERRORS: Record<string, string> = {
   google: "La connexion avec Google n’a pas abouti. Réessaie.",
   config: "La plateforme n’est pas encore reliée à sa base de données.",
   lien: "Ce lien de connexion a expiré. Réessaie.",
-  admin_magic: "Les comptes administrateur se connectent avec leur lien sécurisé par e-mail.",
+  admin_magic: "La connexion avec Google n’est pas disponible pour ce compte. Essaie une autre méthode de connexion.",
 };
 
 export default async function Page({ searchParams }: PageProps<"/connexion">) {
@@ -38,12 +38,6 @@ export default async function Page({ searchParams }: PageProps<"/connexion">) {
         Pas encore de compte ?{" "}
         <Link href="/inscription" className="font-semibold text-brand underline-offset-4 hover:underline">
           Créer mon compte avec mon code
-        </Link>
-      </p>
-      <p className="mt-3 text-center text-sm text-muted">
-        Équipe administrative ?{" "}
-        <Link href="/connexion/admin" className="font-semibold text-brand underline-offset-4 hover:underline">
-          Connexion sécurisée
         </Link>
       </p>
     </>

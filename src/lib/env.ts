@@ -3,8 +3,31 @@ import "server-only";
 // Lecture centralisée des variables d'environnement côté serveur.
 // Rien ici n'est jamais importé par un composant client.
 
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const isProduction = process.env.NODE_ENV === "production";
+
+function resolveAdminSiteUrl() {
+  const configured = process.env.ADMIN_SITE_URL;
+  if (!configured) return isProduction ? "" : siteUrl;
+  try {
+    const url = new URL(configured);
+    const siteHost = new URL(siteUrl).hostname;
+    const localHttp = !isProduction && url.protocol === "http:"
+      && (["localhost", "127.0.0.1"].includes(url.hostname) || url.hostname.endsWith(".localhost"));
+    if (url.username || url.password || url.pathname !== "/" || url.search || url.hash
+        || (url.protocol !== "https:" && !localHttp)
+        || (isProduction && url.hostname === siteHost)) return "";
+    return url.origin;
+  } catch {
+    return "";
+  }
+}
+
+const adminSiteUrl = resolveAdminSiteUrl();
+
 export const env = {
-  siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  siteUrl,
+  adminSiteUrl,
   supabaseUrl: process.env.SUPABASE_URL ?? "",
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? "",
   supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
@@ -20,7 +43,7 @@ export const env = {
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   vapidSubject: process.env.VAPID_SUBJECT ?? "",
   cronSecret: process.env.CRON_SECRET ?? "",
-  isProd: process.env.NODE_ENV === "production",
+  isProd: isProduction,
 };
 
 export const isSupabaseConfigured = () => Boolean(env.supabaseUrl && env.supabaseAnonKey);

@@ -32,6 +32,10 @@ async function writeMagicLinkAudit(
 }
 
 export async function requestAdminMagicLinkAction(_: ActionResult, form: FormData): Promise<ActionResult> {
+  if (!env.adminSiteUrl) {
+    console.error("Admin magic-link request failed: ADMIN_SITE_URL is not configured.");
+    return { ok: false, message: UNAVAILABLE };
+  }
   if (!isSupabaseConfigured() || !env.supabaseServiceKey) {
     console.error("Admin magic-link request failed: Supabase server credentials are missing.");
     return { ok: false, message: UNAVAILABLE };
@@ -95,7 +99,7 @@ export async function requestAdminMagicLinkAction(_: ActionResult, form: FormDat
     email: parsed.data,
     options: {
       shouldCreateUser: false,
-      emailRedirectTo: `${env.siteUrl}/auth/admin-magic`,
+      emailRedirectTo: `${env.adminSiteUrl}/auth/admin-magic`,
     },
   });
 

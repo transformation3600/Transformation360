@@ -118,7 +118,7 @@ export function sendStaffInviteEmail(to: string, firstName: string) {
       bodyHtml: `<p style="margin:0 0 16px">Un accès administrateur vient d’être créé pour cette adresse.</p>
 <p style="margin:0 0 16px">Pour te connecter, demande un lien magique depuis la page de connexion administrateur. Chaque lien est à usage unique et expire après 10 minutes.</p>
 <p style="margin:0;padding:14px 16px;background-color:#F3F6FB;border-left:3px solid #FF914D;border-radius:4px;color:#43516A;font-size:13px">Ne transfère jamais un lien de connexion, même à un membre de l’équipe.</p>`,
-      cta: { label: "Connexion administrateur", url: `${env.siteUrl}/connexion/admin` },
+      cta: { label: "Connexion administrateur", url: `${env.adminSiteUrl || env.siteUrl}/connexion/admin` },
       footer: "Ce message concerne un accès privilégié à la plateforme.",
     }),
   });
