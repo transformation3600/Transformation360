@@ -60,7 +60,7 @@ Rôles : `participant`, `admin`, `super_admin`. Les leçons, ressentis et le dé
 2. Exécuter dans l'ordre tous les fichiers de `supabase/migrations`, de `0001_schema.sql` à `0011_book_covers.sql` (ou utiliser `pnpm db:reset` en local).
 3. **Authentication > Providers > Email** : laisser « Confirm email » **activé** (l'inscription par code passe par le serveur, qui confirme lui-même l'adresse ; cette option bloque les inscriptions directes sur l'API). Activer la protection contre les mots de passe compromis si l'offre le permet.
 4. **Authentication > Providers > Google** : renseigner l'identifiant et le secret OAuth créés dans Google Cloud Console. URI de redirection à déclarer chez Google : `https://<projet>.supabase.co/auth/v1/callback`.
-5. **Authentication > URL Configuration** : Site URL = `https://<domaine>` ; Redirect URLs = `https://<domaine>/auth/callback` et `https://admin.<domaine>/auth/admin-magic`. Pour tester Google sur une Preview Vercel, ajoute son URL exacte suivie de `/auth/callback` ; configure aussi `ADMIN_SITE_URL` pour le sous-domaine admin de l’environnement. Garde des URL précises en production.
+5. **Authentication > URL Configuration** : Site URL = `https://<domaine>` ; Redirect URLs = `https://<domaine>/auth/callback` et `https://360team.plateforme-transformation360.com/auth/admin-magic`. Pour tester Google sur une Preview Vercel, ajoute son URL exacte suivie de `/auth/callback` ; configure aussi `ADMIN_SITE_URL` pour le sous-domaine admin de l’environnement. Garde des URL précises en production.
 6. **Authentication > SMTP Settings** : SMTP Brevo (`smtp-relay.brevo.com`, port 587, identifiants SMTP Brevo). L’envoi des liens magiques en dépend ; utiliser les identifiants SMTP, pas la clé API Brevo.
 7. **Authentication > Email Templates** : coller le contenu du fichier correspondant à chaque modèle :
    - **Confirm signup** : [confirmation.html](./supabase/email-templates/confirmation.html)
@@ -88,7 +88,7 @@ Reporter les deux clés dans `NEXT_PUBLIC_VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KE
 
 ### 4. Vercel
 
-Importer le dépôt, puis renseigner toutes les variables de `.env.example` dans **Settings > Environment Variables**. `NEXT_PUBLIC_SITE_URL` doit valoir l'adresse publique exacte (`https://<domaine>`), et `ADMIN_SITE_URL` l'origine du sous-domaine d'administration (`https://admin.<domaine>`). Ajouter ces deux domaines au même projet Vercel. L'adresse publique sert aux URL canoniques et au sitemap.
+Importer le dépôt, puis renseigner toutes les variables de `.env.example` dans **Settings > Environment Variables**. `NEXT_PUBLIC_SITE_URL` doit valoir l'adresse publique exacte (`https://<domaine>`), et `ADMIN_SITE_URL` doit être `https://360team.plateforme-transformation360.com`. Ajouter ces deux domaines au même projet Vercel. L'adresse publique sert aux URL canoniques et au sitemap.
 
 La page d'accueil fournit les métadonnées Open Graph et Twitter, avec une image de partage générée automatiquement. Le sitemap ne référence que l'accueil et la politique de confidentialité ; les espaces de compte et d'administration ne sont pas destinés à l'indexation.
 
@@ -96,11 +96,11 @@ L’administration est servie uniquement sur `ADMIN_SITE_URL` ; les routes `/adm
 
 ### 5. Cloudflare
 
-1. DNS : ajouter les `CNAME` du domaine public et de `admin.<domaine>` vers Vercel, proxy activé (nuage orange), puis déclarer les deux domaines dans le projet Vercel ; SSL/TLS en mode **Full (strict)**.
+1. DNS : ajouter les `CNAME` du domaine public et de `360team.plateforme-transformation360.com` vers Vercel, proxy activé (nuage orange), puis déclarer les deux domaines dans le projet Vercel ; SSL/TLS en mode **Full (strict)**.
 2. **R2 — bibliothèque de livres** : créer un bucket privé, puis une clé API R2 avec les droits de lecture/écriture sur ce bucket. Renseigner `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` et `R2_BUCKET_NAME` dans Vercel et `.env.local`. Dans les paramètres CORS du bucket, autoriser l'origine exacte du site (et `http://localhost:3000` en développement), la méthode `PUT` et l'en-tête `Content-Type`. Les PDF sont stockés sous `books/<UUID>.pdf` ; la première page est générée en couverture JPEG sous `books/<UUID>-cover.jpg`. L'envoi utilise des URL pré-signées valables 5 minutes ; les PDF sont limités à 50 Mo et leurs signatures sont vérifiées côté serveur. La lecture en ligne passe par une route authentifiée qui transmet le PDF par plages depuis R2 ; les couvertures sont également servies par une route authentifiée. Les couvertures des livres déjà présents se génèrent depuis **Administration > Livres**. Aucune URL R2 n'est exposée au navigateur. Ne pas rendre le bucket public.
 3. **Turnstile** : créer un widget pour le domaine, renseigner `NEXT_PUBLIC_TURNSTILE_SITE_KEY` et `TURNSTILE_SECRET_KEY`.
 4. **Verrou d'origine** : Rules > Transform Rules > Modify Request Header : ajouter `x-origin-secret` avec une valeur aléatoire, la même que `ORIGIN_SECRET` dans Vercel. Toute requête qui n'arrive pas par Cloudflare est alors refusée.
-5. **WAF** : activer les règles managées et limiter les requêtes de connexion sur le domaine public (`/connexion`, `/inscription`, `/mot-de-passe-oublie`) et sur `admin.<domaine>` (`/connexion/admin`, `/auth/admin-magic`), par exemple à 20 requêtes par minute et par IP.
+5. **WAF** : activer les règles managées et limiter les requêtes de connexion sur le domaine public (`/connexion`, `/inscription`, `/mot-de-passe-oublie`) et sur `360team.plateforme-transformation360.com` (`/connexion/admin`, `/auth/admin-magic`), par exemple à 20 requêtes par minute et par IP.
 6. Laisser le cache désactivé sur les pages HTML (elles sont toutes dynamiques et propres à chaque utilisateur).
 
 ### 6. Premier super-administrateur
