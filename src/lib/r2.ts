@@ -4,7 +4,9 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env } from "@/lib/env";
 
 export const MAX_BOOK_SIZE = 50 * 1024 * 1024;
+export const MAX_BOOK_COVER_SIZE = 2 * 1024 * 1024;
 const PDF_TYPE = "application/pdf";
+const COVER_TYPE = "image/jpeg";
 const ACCOUNT_ID = /^[a-f0-9]{32}$/i;
 
 let client: S3Client | null = null;
@@ -34,6 +36,10 @@ function keyForBook(id: string) {
   return `books/${id}.pdf`;
 }
 
+export function bookCoverObjectKey(id: string) {
+  return `books/${id}-cover.jpg`;
+}
+
 export async function createBookUploadUrl(id: string) {
   return getSignedUrl(
     getClient(),
@@ -41,6 +47,18 @@ export async function createBookUploadUrl(id: string) {
       Bucket: env.r2BucketName,
       Key: keyForBook(id),
       ContentType: PDF_TYPE,
+    }),
+    { expiresIn: 300 },
+  );
+}
+
+export async function createBookCoverUploadUrl(id: string) {
+  return getSignedUrl(
+    getClient(),
+    new PutObjectCommand({
+      Bucket: env.r2BucketName,
+      Key: bookCoverObjectKey(id),
+      ContentType: COVER_TYPE,
     }),
     { expiresIn: 300 },
   );
@@ -62,6 +80,22 @@ export async function verifyBookUpload(id: string) {
   return size;
 }
 
+export async function verifyBookCoverUpload(id: string) {
+  const s3 = getClient();
+  const head = await s3.send(new HeadObjectCommand({ Bucket: env.r2BucketName, Key: bookCoverObjectKey(id) }));
+  const size = head.ContentLength;
+  if (!size || size > MAX_BOOK_COVER_SIZE || head.ContentType !== COVER_TYPE) return null;
+
+  const sample = await s3.send(new GetObjectCommand({
+    Bucket: env.r2BucketName,
+    Key: bookCoverObjectKey(id),
+    Range: "bytes=0-2",
+  }));
+  const signature = await sample.Body?.transformToByteArray();
+  if (!signature || signature[0] !== 0xff || signature[1] !== 0xd8 || signature[2] !== 0xff) return null;
+  return size;
+}
+
 export async function getBookFileInfo(id: string) {
   return getClient().send(new HeadObjectCommand({ Bucket: env.r2BucketName, Key: keyForBook(id) }));
 }
@@ -74,6 +108,21 @@ export async function getBookFile(id: string, range?: string) {
   }));
 }
 
+export async function getBookCoverFile(id: string) {
+  return getClient().send(new GetObjectCommand({
+    Bucket: env.r2BucketName,
+    Key: bookCoverObjectKey(id),
+  }));
+}
+
+export async function deleteBookCoverFile(id: string) {
+  await getClient().send(new DeleteObjectCommand({ Bucket: env.r2BucketName, Key: bookCoverObjectKey(id) }));
+}
+
 export async function deleteBookFile(id: string) {
-  await getClient().send(new DeleteObjectCommand({ Bucket: env.r2BucketName, Key: keyForBook(id) }));
+  const s3 = getClient();
+  await Promise.all([
+    s3.send(new DeleteObjectCommand({ Bucket: env.r2BucketName, Key: keyForBook(id) })),
+    deleteBookCoverFile(id),
+  ]);
 }

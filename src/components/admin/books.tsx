@@ -4,10 +4,38 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { FormMessage, Spinner, TextField } from "@/components/form";
 import { Button, buttonClass } from "@/components/ui";
-import { completeBookUploadAction, deleteBookAction, prepareBookUploadAction, toggleBookAction } from "@/lib/actions/books";
+import {
+  cancelBookCoverRepairAction,
+  cancelBookUploadAction,
+  completeBookCoverRepairAction,
+  completeBookUploadAction,
+  deleteBookAction,
+  prepareBookCoverRepairAction,
+  prepareBookUploadAction,
+  toggleBookAction,
+} from "@/lib/actions/books";
+import { renderBookCover } from "@/lib/pdf-cover";
 import type { ActionResult } from "@/lib/types";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
+
+async function cleanupFailedUpload(bookId: string): Promise<ActionResult> {
+  try {
+    return await cancelBookUploadAction(bookId);
+  } catch (error) {
+    console.error("Could not request cleanup of an incomplete book upload.", error);
+    return { ok: false, message: "Le nettoyage des fichiers temporaires n’a pas pu être confirmé." };
+  }
+}
+
+async function cleanupFailedCover(id: string): Promise<ActionResult> {
+  try {
+    return await cancelBookCoverRepairAction(id);
+  } catch (error) {
+    console.error("Could not request cleanup of an incomplete book cover.", error);
+    return { ok: false, message: "Le nettoyage de la couverture temporaire n’a pas pu être confirmé." };
+  }
+}
 
 export function BookUploadForm() {
   const router = useRouter();
@@ -31,39 +59,81 @@ export function BookUploadForm() {
     payload.set("file_size", String(file.size));
     start(async () => {
       setState(null);
+      let cover: Blob;
+      try {
+        cover = await renderBookCover(file);
+      } catch (error) {
+        console.error("Could not render the first page of the uploaded PDF.", error);
+        setState({ ok: false, fields: { file: "La couverture n’a pas pu être créée. Vérifie que le PDF peut être ouvert." } });
+        return;
+      }
+
+      let bookId: string | null = null;
       try {
         const prepared = await prepareBookUploadAction(payload);
         if (!prepared.ok) {
           setState(prepared);
           return;
         }
+        bookId = prepared.bookId;
 
-        const uploaded = await fetch(prepared.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "application/pdf" },
-          body: file,
-          credentials: "omit",
-          cache: "no-store",
-        });
-        if (!uploaded.ok) {
-          setState({ ok: false, message: "L’envoi vers R2 a échoué. Vérifie la politique CORS du bucket puis réessaie." });
+        const uploads = await Promise.allSettled([
+          fetch(prepared.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": "application/pdf" },
+            body: file,
+            credentials: "omit",
+            cache: "no-store",
+          }),
+          fetch(prepared.coverUploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": "image/jpeg" },
+            body: cover,
+            credentials: "omit",
+            cache: "no-store",
+          }),
+        ]);
+        const uploaded = uploads[0].status === "fulfilled" && uploads[0].value.ok;
+        const coverUploaded = uploads[1].status === "fulfilled" && uploads[1].value.ok;
+        if (!uploaded || !coverUploaded) {
+          const cleanup = await cleanupFailedUpload(bookId);
+          setState({
+            ok: false,
+            message: cleanup.ok
+              ? "L’envoi du PDF ou de sa couverture a échoué. Vérifie la politique CORS du bucket puis réessaie."
+              : `L’envoi du livre a échoué. ${cleanup.message ?? "Les fichiers temporaires n’ont pas pu être nettoyés."}`,
+          });
           return;
         }
 
         const result = await completeBookUploadAction({
-          bookId: prepared.bookId,
+          bookId,
           title: String(values.get("title") ?? ""),
           description: String(values.get("description") ?? ""),
           fileSize: file.size,
+          coverSize: cover.size,
           isPublished: values.get("draft") !== "on",
         });
-        setState(result);
         if (result.ok) {
+          setState(result);
           form.reset();
           router.refresh();
+        } else {
+          const cleanup = await cleanupFailedUpload(bookId);
+          setState({
+            ...result,
+            message: cleanup.ok ? result.message : `${result.message ?? "Le dépôt a échoué."} ${cleanup.message ?? ""}`.trim(),
+          });
         }
-      } catch {
-        setState({ ok: false, message: "Le dépôt n’a pas abouti. Vérifie ta connexion et réessaie." });
+      } catch (error) {
+        console.error("Book upload failed.", error);
+        const message = "Le dépôt n’a pas abouti. Vérifie ta connexion et réessaie.";
+        if (bookId) {
+          const cleanup = await cleanupFailedUpload(bookId);
+          setState({ ok: false, message: cleanup.ok ? message : `${message} ${cleanup.message ?? ""}`.trim() });
+        } else {
+          setState({ ok: false, message });
+        }
       }
     });
   }
@@ -90,7 +160,7 @@ export function BookUploadForm() {
       {state && <FormMessage state={state} />}
       <button type="submit" disabled={pending} className={buttonClass({ block: true })}>
         {pending && <Spinner />}
-        {pending ? "Envoi du PDF…" : "Ajouter le livre"}
+        {pending ? "Préparation du livre…" : "Ajouter le livre"}
       </button>
     </form>
   );
@@ -115,6 +185,103 @@ function BookActionButton({ id, published }: { id: string; published: boolean })
       >
         {pending ? <Spinner /> : null}
         {published ? "Retirer de la bibliothèque" : "Publier"}
+      </Button>
+      {message && <p role="status" className="mt-1.5 text-xs text-muted">{message}</p>}
+    </div>
+  );
+}
+
+function BookCoverButton({ id }: { id: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+
+  return (
+    <div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        onClick={() => start(async () => {
+          setMessage(null);
+          let cleanupNeeded = false;
+          try {
+            const response = await fetch(`/api/admin/books/${id}/file`, { cache: "no-store" });
+            if (!response.ok) {
+              setMessage("Le PDF ne peut pas être lu pour créer sa couverture.");
+              return;
+            }
+
+            let cover: Blob;
+            try {
+              cover = await renderBookCover(await response.blob());
+            } catch (error) {
+              console.error("Could not render the first page of an existing book.", error);
+              setMessage("La couverture n’a pas pu être créée. Vérifie que le PDF peut être ouvert.");
+              return;
+            }
+
+            const prepared = await prepareBookCoverRepairAction(id);
+            if (!prepared.ok) {
+              setMessage(prepared.message ?? "La couverture ne peut pas être préparée.");
+              return;
+            }
+            cleanupNeeded = true;
+
+            const uploaded = await fetch(prepared.uploadUrl, {
+              method: "PUT",
+              headers: { "Content-Type": "image/jpeg" },
+              body: cover,
+              credentials: "omit",
+              cache: "no-store",
+            });
+            if (!uploaded.ok) {
+              const cleanup = await cleanupFailedCover(id);
+              if (!cleanup.ok && cleanup.message === "La couverture est déjà enregistrée.") {
+                setMessage("Couverture créée.");
+                router.refresh();
+                return;
+              }
+              setMessage(cleanup.ok
+                ? "L’envoi de la couverture vers R2 a échoué. Vérifie la politique CORS du bucket puis réessaie."
+                : cleanup.message ?? "La couverture temporaire n’a pas pu être nettoyée.");
+              return;
+            }
+
+            const result = await completeBookCoverRepairAction(id, cover.size);
+            if (!result.ok) {
+              const cleanup = await cleanupFailedCover(id);
+              if (!cleanup.ok && cleanup.message === "La couverture est déjà enregistrée.") {
+                setMessage("Couverture créée.");
+                router.refresh();
+                return;
+              }
+              setMessage(cleanup.ok ? result.message ?? "La couverture n’a pas pu être enregistrée." : cleanup.message ?? result.message ?? "La couverture n’a pas pu être enregistrée.");
+              return;
+            }
+            cleanupNeeded = false;
+            setMessage(result.message ?? "Couverture créée.");
+            router.refresh();
+          } catch (error) {
+            console.error("Existing book cover generation failed.", error);
+            const message = "La couverture n’a pas pu être générée. Vérifie ta connexion et réessaie.";
+            if (cleanupNeeded) {
+              const cleanup = await cleanupFailedCover(id);
+              if (!cleanup.ok && cleanup.message === "La couverture est déjà enregistrée.") {
+                setMessage("Couverture créée.");
+                router.refresh();
+                return;
+              }
+              setMessage(cleanup.ok ? message : cleanup.message ?? message);
+            } else {
+              setMessage(message);
+            }
+          }
+        })}
+      >
+        {pending ? <Spinner /> : null}
+        {pending ? "Création…" : "Générer la couverture"}
       </Button>
       {message && <p role="status" className="mt-1.5 text-xs text-muted">{message}</p>}
     </div>
@@ -157,10 +324,11 @@ function DeleteBookButton({ id, title }: { id: string; title: string }) {
   );
 }
 
-export function BookControls({ id, title, published }: { id: string; title: string; published: boolean }) {
+export function BookControls({ id, title, published, hasCover }: { id: string; title: string; published: boolean; hasCover: boolean }) {
   return (
     <div className="flex flex-wrap items-start gap-2">
       <BookActionButton id={id} published={published} />
+      {!hasCover && <BookCoverButton id={id} />}
       <DeleteBookButton id={id} title={title} />
     </div>
   );

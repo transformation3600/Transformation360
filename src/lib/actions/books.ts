@@ -4,7 +4,18 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/dal";
 import { dbMessage } from "@/lib/errors";
-import { createBookUploadUrl, deleteBookFile, isR2Configured, MAX_BOOK_SIZE, verifyBookUpload } from "@/lib/r2";
+import {
+  bookCoverObjectKey,
+  createBookCoverUploadUrl,
+  createBookUploadUrl,
+  deleteBookCoverFile,
+  deleteBookFile,
+  isR2Configured,
+  MAX_BOOK_COVER_SIZE,
+  MAX_BOOK_SIZE,
+  verifyBookCoverUpload,
+  verifyBookUpload,
+} from "@/lib/r2";
 import { strictRateLimit } from "@/lib/security";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -42,11 +53,35 @@ export async function prepareBookUploadAction(form: FormData) {
 
   const bookId = randomUUID();
   try {
-    const uploadUrl = await createBookUploadUrl(bookId);
-    return { ok: true as const, bookId, uploadUrl };
+    const [uploadUrl, coverUploadUrl] = await Promise.all([
+      createBookUploadUrl(bookId),
+      createBookCoverUploadUrl(bookId),
+    ]);
+    return { ok: true as const, bookId, uploadUrl, coverUploadUrl };
   } catch (error) {
-    console.error("Could not create a Cloudflare R2 upload URL.", error);
-    return { ok: false as const, message: "Impossible de préparer le dépôt du PDF. Vérifie la configuration R2." };
+    console.error("Could not create Cloudflare R2 upload URLs.", error);
+    return { ok: false as const, message: "Impossible de préparer le dépôt du livre. Vérifie la configuration R2." };
+  }
+}
+
+export async function cancelBookUploadAction(id: string): Promise<ActionResult> {
+  await requireAdmin();
+  if (!UUID.test(id)) return INVALID;
+
+  const supabase = await createClient();
+  const { data: book, error } = await supabase.from("books").select("id").eq("id", id).maybeSingle();
+  if (error) {
+    console.error("Could not verify an incomplete book upload before cleanup.", error);
+    return { ok: false, message: dbMessage(error) };
+  }
+  if (book) return { ok: false, message: "Le livre est déjà enregistré." };
+
+  try {
+    await deleteBookFile(id);
+    return { ok: true };
+  } catch (error) {
+    console.error("Could not remove incomplete book files from Cloudflare R2.", error);
+    return { ok: false, message: "Les fichiers temporaires n’ont pas pu être nettoyés." };
   }
 }
 
@@ -55,6 +90,7 @@ export async function completeBookUploadAction(input: {
   title: string;
   description: string;
   fileSize: number;
+  coverSize: number;
   isPublished: boolean;
 }): Promise<ActionResult> {
   const { userId } = await requireAdmin();
@@ -62,12 +98,13 @@ export async function completeBookUploadAction(input: {
   if (!(await strictRateLimit("book-upload-complete-ip", 20, 3600))) return { ok: false, message: "Trop de dépôts depuis cette connexion. Réessaie plus tard." };
   if (!(await strictRateLimit("book-upload-complete-admin", 20, 3600, userId))) return { ok: false, message: "Tu as atteint la limite de dépôts. Réessaie plus tard." };
   if (!input || !UUID.test(input.bookId) || typeof input.title !== "string" || typeof input.description !== "string"
-      || typeof input.fileSize !== "number" || typeof input.isPublished !== "boolean") return INVALID;
+      || typeof input.fileSize !== "number" || typeof input.coverSize !== "number" || typeof input.isPublished !== "boolean") return INVALID;
 
   const title = input.title.trim();
   const description = input.description.trim();
   if (title.length < 2 || title.length > 140 || description.length > 1000
-      || !Number.isSafeInteger(input.fileSize) || input.fileSize < 1 || input.fileSize > MAX_BOOK_SIZE) return INVALID;
+      || !Number.isSafeInteger(input.fileSize) || input.fileSize < 1 || input.fileSize > MAX_BOOK_SIZE
+      || !Number.isSafeInteger(input.coverSize) || input.coverSize < 1 || input.coverSize > MAX_BOOK_COVER_SIZE) return INVALID;
 
   const supabase = await createClient();
   const { data: existingBook, error: existingError } = await supabase.from("books")
@@ -78,19 +115,28 @@ export async function completeBookUploadAction(input: {
   if (existingBook) return { ok: false, message: "Ce fichier est déjà enregistré dans la bibliothèque." };
 
   let actualSize: number | null;
+  let actualCoverSize: number | null;
   try {
-    actualSize = await verifyBookUpload(input.bookId);
+    [actualSize, actualCoverSize] = await Promise.all([
+      verifyBookUpload(input.bookId),
+      verifyBookCoverUpload(input.bookId),
+    ]);
   } catch (error) {
-    console.error("Could not verify the uploaded PDF in Cloudflare R2.", error);
-    return { ok: false, message: "Le fichier n’a pas pu être vérifié dans R2. Réessaie le dépôt." };
+    console.error("Could not verify the uploaded book files in Cloudflare R2.", error);
+    try {
+      await deleteBookFile(input.bookId);
+    } catch (cleanupError) {
+      console.error("Could not clean up an unverified book upload in Cloudflare R2.", cleanupError);
+    }
+    return { ok: false, message: "Le livre ou sa couverture n’a pas pu être vérifié dans R2. Réessaie le dépôt." };
   }
-  if (actualSize === null || actualSize !== input.fileSize) {
+  if (actualSize === null || actualSize !== input.fileSize || actualCoverSize === null || actualCoverSize !== input.coverSize) {
     try {
       await deleteBookFile(input.bookId);
     } catch (error) {
-      console.error("Could not remove an invalid PDF from Cloudflare R2.", error);
+      console.error("Could not remove invalid book files from Cloudflare R2.", error);
     }
-    return { ok: false, message: "Le fichier envoyé n’est pas un PDF valide ou dépasse 50 Mo." };
+    return { ok: false, message: "Le PDF ou sa couverture est invalide ou dépasse la taille autorisée." };
   }
 
   const { error } = await supabase.from("books").insert({
@@ -98,6 +144,7 @@ export async function completeBookUploadAction(input: {
     title,
     description: description || null,
     object_key: `books/${input.bookId}.pdf`,
+    cover_object_key: bookCoverObjectKey(input.bookId),
     file_size: actualSize,
     is_published: input.isPublished,
     created_by: userId,
@@ -123,9 +170,112 @@ export async function completeBookUploadAction(input: {
   if (auditError) console.error("Book upload could not be written to the audit log.", auditError);
   revalidatePath("/admin/livres");
   revalidatePath("/livres");
+  revalidatePath("/formations");
   return {
     ok: true,
     message: auditError ? "Livre ajouté, mais la journalisation de l’action a échoué." : "Livre ajouté à la bibliothèque.",
+  };
+}
+
+export async function prepareBookCoverRepairAction(id: string) {
+  const { userId } = await requireAdmin();
+  if (!UUID.test(id)) return { ok: false as const, message: INVALID.message };
+  if (!isR2Configured()) return { ok: false as const, message: "Le stockage Cloudflare R2 n’est pas encore configuré." };
+  if (!(await strictRateLimit("book-cover-repair-ip", 60, 3600))) return { ok: false as const, message: "Trop de tentatives. Réessaie plus tard." };
+  if (!(await strictRateLimit("book-cover-repair-admin", 60, 3600, userId))) return { ok: false as const, message: "Trop de tentatives. Réessaie plus tard." };
+
+  const supabase = await createClient();
+  const { data: book, error } = await supabase.from("books").select("cover_object_key").eq("id", id).maybeSingle();
+  if (error) {
+    console.error("Could not check whether a book needs a cover.", error);
+    return { ok: false as const, message: dbMessage(error) };
+  }
+  if (!book) return { ok: false as const, message: "Ce livre n’existe plus." };
+  if (book.cover_object_key) return { ok: false as const, message: "Ce livre possède déjà une couverture." };
+
+  try {
+    return { ok: true as const, uploadUrl: await createBookCoverUploadUrl(id) };
+  } catch (error) {
+    console.error("Could not create a Cloudflare R2 cover upload URL.", error);
+    return { ok: false as const, message: "Impossible de préparer la couverture. Vérifie la configuration R2." };
+  }
+}
+
+export async function cancelBookCoverRepairAction(id: string): Promise<ActionResult> {
+  await requireAdmin();
+  if (!UUID.test(id)) return INVALID;
+
+  const supabase = await createClient();
+  const { data: book, error } = await supabase.from("books").select("cover_object_key").eq("id", id).maybeSingle();
+  if (error) {
+    console.error("Could not verify an incomplete cover before cleanup.", error);
+    return { ok: false, message: dbMessage(error) };
+  }
+  if (!book) return { ok: false, message: "Ce livre n’existe plus." };
+  if (book.cover_object_key) return { ok: false, message: "La couverture est déjà enregistrée." };
+
+  try {
+    await deleteBookCoverFile(id);
+    return { ok: true };
+  } catch (error) {
+    console.error("Could not remove an incomplete book cover from Cloudflare R2.", error);
+    return { ok: false, message: "La couverture temporaire n’a pas pu être nettoyée." };
+  }
+}
+
+export async function completeBookCoverRepairAction(id: string, coverSize: number): Promise<ActionResult> {
+  const { userId } = await requireAdmin();
+  if (!isR2Configured()) return { ok: false, message: "Le stockage Cloudflare R2 n’est pas encore configuré." };
+  if (!UUID.test(id) || !Number.isSafeInteger(coverSize) || coverSize < 1 || coverSize > MAX_BOOK_COVER_SIZE) return INVALID;
+
+  const supabase = await createClient();
+  const { data: book, error: readError } = await supabase.from("books")
+    .select("title, cover_object_key")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) {
+    console.error("Could not load a book before repairing its cover.", readError);
+    return { ok: false, message: dbMessage(readError) };
+  }
+  if (!book) return { ok: false, message: "Ce livre n’existe plus." };
+  if (book.cover_object_key) return { ok: true, message: "La couverture est déjà enregistrée." };
+
+  let actualSize: number | null;
+  try {
+    actualSize = await verifyBookCoverUpload(id);
+  } catch (error) {
+    console.error("Could not verify a repaired book cover in Cloudflare R2.", error);
+    return { ok: false, message: "La couverture n’a pas pu être vérifiée dans R2." };
+  }
+  if (actualSize === null || actualSize !== coverSize) {
+    try {
+      await deleteBookCoverFile(id);
+    } catch (error) {
+      console.error("Could not remove an invalid repaired book cover from Cloudflare R2.", error);
+    }
+    return { ok: false, message: "La couverture envoyée n’est pas une image valide ou dépasse la taille autorisée." };
+  }
+
+  const { data: updated, error: updateError } = await supabase.from("books")
+    .update({ cover_object_key: bookCoverObjectKey(id) })
+    .eq("id", id)
+    .is("cover_object_key", null)
+    .select("title")
+    .maybeSingle();
+  if (updateError) {
+    console.error("Could not save the repaired book cover reference.", updateError);
+    return { ok: false, message: dbMessage(updateError) };
+  }
+  if (!updated) return { ok: false, message: "La couverture du livre a changé. Recharge la page." };
+
+  const { error: auditError } = await audit(userId, "books.cover_generate", id, updated.title);
+  if (auditError) console.error("Book cover generation could not be written to the audit log.", auditError);
+  revalidatePath("/admin/livres");
+  revalidatePath("/livres");
+  revalidatePath("/formations");
+  return {
+    ok: true,
+    message: auditError ? "Couverture créée, mais la journalisation de l’action a échoué." : "Couverture créée.",
   };
 }
 

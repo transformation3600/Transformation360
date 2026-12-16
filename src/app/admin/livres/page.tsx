@@ -43,7 +43,7 @@ export default async function AdminBooksPage() {
                     </p>
                     {book.description && <p className="mt-2 line-clamp-2 text-sm text-muted">{book.description}</p>}
                     <div className="mt-3">
-                      <BookControls id={book.id} title={book.title} published={book.is_published} />
+                      <BookControls id={book.id} title={book.title} published={book.is_published} hasCover={Boolean(book.cover_object_key)} />
                     </div>
                   </div>
                 </li>

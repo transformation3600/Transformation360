@@ -121,6 +121,7 @@ export type Book = {
   id: string;
   title: string;
   description: string | null;
+  cover_object_key: string | null;
   file_size: number;
   is_published: boolean;
   created_at: string;

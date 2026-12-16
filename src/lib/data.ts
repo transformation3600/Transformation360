@@ -155,7 +155,7 @@ export async function getBooks(): Promise<Book[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("books")
-    .select("id, title, description, file_size, is_published, created_at")
+    .select("id, title, description, cover_object_key, file_size, is_published, created_at")
     .order("created_at", { ascending: false });
   if (error) {
     console.error("Could not load the book library.", error);
@@ -168,7 +168,7 @@ export async function getBook(id: string): Promise<Book | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("books")
-    .select("id, title, description, file_size, is_published, created_at")
+    .select("id, title, description, cover_object_key, file_size, is_published, created_at")
     .eq("id", id)
     .maybeSingle();
   if (error) {

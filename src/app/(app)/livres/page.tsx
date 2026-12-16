@@ -1,5 +1,6 @@
-import { BookOpen, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
+import { BookCover } from "@/components/app/book-cover";
 import { Page, PageHeader } from "@/components/app/shell";
 import { Card, Empty, LinkButton } from "@/components/ui";
 import { requireParticipant } from "@/lib/dal";
@@ -19,15 +20,13 @@ export default async function BooksPage() {
     <Page>
       <PageHeader eyebrow={`${books.length} livre${books.length === 1 ? "" : "s"}`} title="La bibliothèque" accent="TRANSFORMATION 360." />
       {books.length === 0 ? (
-        <Empty title="Les livres arrivent.">L’équipe publiera ici les PDF à télécharger. Reviens bientôt.</Empty>
+        <Empty title="Les livres arrivent.">L’équipe publiera ici les PDF à lire sur la plateforme. Reviens bientôt.</Empty>
       ) : (
         <ul className="space-y-3 stagger">
           {books.map((book) => (
             <li key={book.id}>
               <Card className="flex items-start gap-4">
-                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand">
-                  <BookOpen className="size-6" aria-hidden="true" />
-                </span>
+                <BookCover bookId={book.id} title={book.title} hasCover={Boolean(book.cover_object_key)} className="w-20 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <h2 className="font-semibold leading-snug text-navy">{book.title}</h2>
                   <p className="mt-1 text-xs text-muted">PDF · {formatFileSize(book.file_size)}</p>

@@ -26,11 +26,11 @@ const TOOLS: Array<{ n: string; title: string; text: string; thumb?: StaticImage
   { n: "01", title: "La fiche du jour", text: "Un à cinq objectifs le matin, chacun avec son plan d’action. Le soir, tu coches, tu notes ton niveau, ta leçon et ton ressenti." },
   { n: "02", title: "La planification", thumb: heroPlanning, text: "Ta cascade : le mois se découpe en semaines, la semaine en journées. Avec le bilan de chaque semaine et de chaque mois." },
   { n: "03", title: "Le reporting financier", text: "Chaque franc qui entre, chaque franc qui sort. Le solde du jour, de la semaine et du mois se calcule tout seul." },
-  { n: "04", title: "Le Challenge Épargne 2027", thumb: heroSaving, text: "Douze niveaux à montant fixe, ou un niveau Libre pour noter chaque jour ce que tu as pu épargner. Tu vois ton épargne grandir à ton rythme." },
+  { n: "04", title: "Le Challenge Épargne 2027", thumb: heroSaving, text: "Choisis parmi 12 niveaux avec un montant défini, de 25 F par jour à 20 000 F par mois, ou le niveau Libre, sans montant imposé. Avec un montant défini, réponds OUI si tu l’as épargné, Libre si tu as épargné une autre somme, ou NON si tu n’as rien épargné. En niveau Libre, note simplement la somme mise de côté et suis ta progression." },
 ];
 
 const STEPS = [
-  { title: "Suis la formation TRANSFORMATION 360.", text: "Deux modules : la planification et les finances personnelles." },
+  { title: "Suis la formation TRANSFORMATION 360.", text: "Sept modules, dont la planification et les finances personnelles." },
   { title: "Reçois le code d’accès de ta session.", text: "Il t’est remis pendant la formation." },
   { title: "Crée ton compte en deux minutes.", text: "Ton code l’active tout de suite." },
 ];

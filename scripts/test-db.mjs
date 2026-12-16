@@ -148,9 +148,9 @@ await as(B, () => db.query(`select public.activate_account('T360-YDE-01','Kevin'
 await db.exec(`update public.profiles set created_at = timestamptz '2027-01-01 08:00+01', leaderboard_public = false where id = '${B}';`);
 check("deux places prises", (await db.query(`select seats_used from public.access_codes where code='T360-YDE-01'`)).rows[0].seats_used === 2);
 console.log("Bibliothèque de livres");
-await as(ADM, () => db.query(`insert into public.books (id, title, object_key, file_size, is_published, created_by)
-  values ('${BOOK1}', 'Livre publié', 'books/${BOOK1}.pdf', 1024, true, '${ADM}'),
-         ('${BOOK2}', 'Livre brouillon', 'books/${BOOK2}.pdf', 2048, false, '${ADM}')`));
+await as(ADM, () => db.query(`insert into public.books (id, title, object_key, cover_object_key, file_size, is_published, created_by)
+  values ('${BOOK1}', 'Livre publié', 'books/${BOOK1}.pdf', 'books/${BOOK1}-cover.jpg', 1024, true, '${ADM}'),
+         ('${BOOK2}', 'Livre brouillon', 'books/${BOOK2}.pdf', null, 2048, false, '${ADM}')`));
 check("participant actif voit uniquement les livres publiés", (
   await rows(A, `select id from public.books order by id`)
 ).map((book) => book.id).join(",") === BOOK1);
@@ -163,8 +163,14 @@ await as(A, () => db.query(`update public.books set is_published = true where id
 check("participant ne peut pas publier un brouillon", (
   await db.query(`select is_published from public.books where id='${BOOK2}'`)
 ).rows[0].is_published === false);
+await as(A, () => db.query(`update public.books set cover_object_key = 'books/${BOOK2}-cover.jpg' where id = '${BOOK2}'`));
+check("participant ne peut pas modifier la couverture d’un brouillon", (
+  await db.query(`select cover_object_key from public.books where id='${BOOK2}'`)
+).rows[0].cover_object_key === null);
 await fails("clé R2 liée à l’identifiant du livre", ADM, `insert into public.books (id, title, object_key, file_size, created_by)
   values ('00000000-0000-0000-0000-000000000103', 'Clé incorrecte', 'books/${BOOK2}.pdf', 100, '${ADM}')`, "books_object_key_matches_id");
+await fails("clé de couverture R2 liée à l’identifiant du livre", ADM, `insert into public.books (id, title, object_key, cover_object_key, file_size, created_by)
+  values ('00000000-0000-0000-0000-000000000103', 'Couverture incorrecte', 'books/00000000-0000-0000-0000-000000000103.pdf', 'books/${BOOK2}-cover.jpg', 100, '${ADM}')`, "books_cover_object_key_matches_id");
 await fails("fichier de plus de 50 Mo refusé", ADM, `insert into public.books (title, object_key, file_size, created_by)
   values ('Trop gros', 'books/00000000-0000-0000-0000-000000000104.pdf', 52428801, '${ADM}')`, "books_file_size_limit");
 await fails("code complet refusé", C, `select public.activate_account('T360-YDE-01','Grâce','Ndzi','+237682384146','Cameroun',null,null)`, "CODE_FULL");
