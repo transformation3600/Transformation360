@@ -63,6 +63,30 @@ export function FinanceNav({ active }: { active: "reporting" | "savings" }) {
   );
 }
 
+export function LearningNav({ active }: { active: "video" | "library" }) {
+  const links = [
+    { href: "/formations", label: "Formation vidéo", key: "video" },
+    { href: "/livres", label: "Bibliothèque", key: "library" },
+  ] as const;
+  return (
+    <nav aria-label="Navigation Formation" className="mb-6 grid grid-cols-2 rounded-full bg-surface p-1 ring-1 ring-inset ring-line lg:hidden">
+      {links.map((link) => (
+        <Link
+          key={link.key}
+          href={link.href}
+          aria-current={active === link.key ? "page" : undefined}
+          className={cx(
+            "rounded-full px-3 py-2 text-center text-sm font-medium transition-colors",
+            active === link.key ? "bg-navy text-white" : "text-muted hover:bg-brand-50 hover:text-navy",
+          )}
+        >
+          {link.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 /** Capsule « précédent / suivant » : deux liens dans une même pastille. */
 export function StepPill({ prev, next }: { prev?: string; next?: string }) {
   const item = "grid h-11 w-12 place-items-center text-navy transition-[background-color,opacity] duration-200 hover:bg-brand-50 active:bg-brand-100";

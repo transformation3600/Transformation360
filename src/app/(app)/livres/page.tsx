@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import { BookCover } from "@/components/app/book-cover";
-import { Page, PageHeader } from "@/components/app/shell";
+import { LearningNav, Page, PageHeader } from "@/components/app/shell";
 import { Card, Empty, LinkButton } from "@/components/ui";
 import { requireParticipant } from "@/lib/dal";
 import { getBooks } from "@/lib/data";
@@ -19,6 +19,7 @@ export default async function BooksPage() {
   return (
     <Page>
       <PageHeader eyebrow={`${books.length} livre${books.length === 1 ? "" : "s"}`} title="La bibliothèque" accent="TRANSFORMATION 360." />
+      <LearningNav active="library" />
       {books.length === 0 ? (
         <Empty title="Les livres arrivent.">L’équipe publiera ici les PDF à lire sur la plateforme. Reviens bientôt.</Empty>
       ) : (

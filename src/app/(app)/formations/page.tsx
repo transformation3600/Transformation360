@@ -1,12 +1,11 @@
 /* eslint-disable @next/next/no-img-element -- miniatures servies par YouTube */
-import { ChevronRight, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BookCover } from "@/components/app/book-cover";
-import { Page, PageHeader, Section } from "@/components/app/shell";
-import { Card, Empty, LinkButton } from "@/components/ui";
+import { LearningNav, Page, PageHeader } from "@/components/app/shell";
+import { Empty } from "@/components/ui";
 import { requireParticipant } from "@/lib/dal";
-import { getBooks, getTrainings } from "@/lib/data";
+import { getTrainings } from "@/lib/data";
 import { dateOfTimestamp, formatMedium } from "@/lib/dates";
 import { youtubeThumb } from "@/lib/youtube";
 
@@ -14,15 +13,15 @@ export const metadata: Metadata = { title: "Formations" };
 
 export default async function TrainingsPage() {
   await requireParticipant();
-  const [trainings, books] = await Promise.all([getTrainings(), getBooks()]);
+  const trainings = await getTrainings();
   const [latest, ...others] = trainings;
 
   return (
     <Page>
       <PageHeader eyebrow={trainings.length > 1 ? `${trainings.length} vidéos` : "Apprendre un peu chaque semaine"} title="Formations" accent="vidéo." />
+      <LearningNav active="video" />
       <div className="space-y-8 stagger">
         <section className="space-y-4">
-          <h2 className="text-[19px] font-bold tracking-[-0.01em] text-navy lg:hidden">Formation vidéo</h2>
           {!latest ? (
             <Empty title="Les formations arrivent.">L’équipe TRANSFORMATION 360 publiera ici ses vidéos. Reviens bientôt.</Empty>
           ) : (
@@ -65,31 +64,6 @@ export default async function TrainingsPage() {
             </div>
           )}
         </section>
-
-        <Section title="Bibliothèque" total={books.length} className="lg:hidden">
-          {books.length === 0 ? (
-            <Empty title="La bibliothèque arrive.">L’équipe publiera ici les livres à lire sur la plateforme.</Empty>
-          ) : (
-            <ul className="space-y-3">
-              {books.map((book) => (
-                <li key={book.id}>
-                  <Card className="flex items-start gap-4">
-                    <BookCover bookId={book.id} title={book.title} hasCover={Boolean(book.cover_object_key)} className="w-20 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-semibold leading-snug text-navy">{book.title}</h3>
-                      <p className="mt-1 text-xs text-muted">PDF</p>
-                      {book.description && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{book.description}</p>}
-                      <LinkButton href={`/livres/${book.id}`} size="sm" variant="primary" className="mt-4">
-                        Lire le livre
-                        <ChevronRight className="size-4" aria-hidden="true" />
-                      </LinkButton>
-                    </div>
-                  </Card>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
       </div>
     </Page>
   );
