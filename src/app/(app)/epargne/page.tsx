@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SavingsMarker } from "@/components/app/savings";
-import { Page, PageHeader, Stepper } from "@/components/app/shell";
+import { FinanceNav, Page, PageHeader, Stepper } from "@/components/app/shell";
 import { Badge, Card, CardTitle, Notice, Progress } from "@/components/ui";
-import { annualTotal, currentLevel, editableUntil, expectedAmount, levelFor, levelLabel, periodCount, periodEnd, periodOf, periodStart, toSegments } from "@/lib/challenge";
+import { annualTotal, currentLevel, editableUntil, expectedAmount, isFlexibleLevel, levelFor, levelLabel, periodCount, periodEnd, periodOf, periodStart, toSegments } from "@/lib/challenge";
 import { requireParticipant } from "@/lib/dal";
 import { getChallenge, getMyStats } from "@/lib/data";
 import { YEAR_START, capitalize, dayOfYear, formatMedium, formatShort, monthEnd, monthName, monthStart, todayWAT, weekdayOf } from "@/lib/dates";
@@ -27,6 +27,7 @@ export default async function SavingsPage({ searchParams }: PageProps<"/epargne"
   const segments = toSegments(enrollments);
   const level = currentLevel(segments)!;
   const f = level.frequency;
+  const flexible = isFlexibleLevel(f, level.base_amount);
   const count = periodCount(f);
   const started = today >= YEAR_START;
   const current = periodOf(f, today);
@@ -36,12 +37,13 @@ export default async function SavingsPage({ searchParams }: PageProps<"/epargne"
   const asked = int(params.e);
   const selected = asked && canMark(asked) ? asked : current && canMark(current) ? current : null;
   const selectedLevel = selected ? levelFor(segments, f, selected) : null;
+  const selectedFlexible = selectedLevel ? isFlexibleLevel(f, selectedLevel.base_amount) : flexible;
   const previous = current && current > 1 && canMark(current - 1) && !byIndex.has(current - 1) ? current - 1 : null;
 
   const label = (i: number) =>
     f === "daily" ? capitalize(formatMedium(periodStart(f, i))) : f === "weekly" ? `Semaine ${i} · ${formatShort(periodStart(f, i))} – ${formatShort(periodEnd(f, i))}` : capitalize(monthName(i));
 
-  const target = annualTotal(f, level.base_amount);
+  const target = flexible ? null : annualTotal(f, level.base_amount);
   const month = Math.min(12, Math.max(1, int(params.m) ?? Number((selected && f === "daily" ? periodStart(f, selected) : started ? today : YEAR_START).slice(5, 7))));
   const link = (o: { e?: number; m?: number }) => `/epargne?${new URLSearchParams(Object.entries({ m: String(o.m ?? month), ...(o.e ? { e: String(o.e) } : {}) })).toString()}`;
 
@@ -53,13 +55,16 @@ export default async function SavingsPage({ searchParams }: PageProps<"/epargne"
         accent="2027."
         action={<Link href="/epargne/niveau" className="mt-1 shrink-0 rounded-full border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-navy hover:border-brand/40">Changer</Link>}
       />
+      <FinanceNav active="savings" />
 
       <div className="space-y-4 stagger">
         {!started ? (
           <Card tone="night">
             <p className="eyebrow !text-white/60">Rendez-vous le 1er janvier 2027</p>
             <p className="mt-3 font-serif text-[30px] leading-[1.12]">
-              Ton niveau est choisi. Première échéance : <em className="text-accent">{fcfa(level.base_amount)}</em>.
+              {flexible
+                ? "Ton niveau libre est choisi. Note chaque jour ce que tu pourras mettre de côté."
+                : <>Ton niveau est choisi. Première échéance : <em className="text-accent">{fcfa(level.base_amount)}</em>.</>}
             </p>
             <p className="mt-3 text-sm text-white/65">Tu peux encore changer de niveau librement jusqu’au lancement.</p>
           </Card>
@@ -68,21 +73,31 @@ export default async function SavingsPage({ searchParams }: PageProps<"/epargne"
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="eyebrow">{label(selected)}</p>
-                <p className="mt-2 text-[44px] font-bold leading-none tracking-tight tnum">{fcfa(expectedAmount(selectedLevel.base_amount, selected))}</p>
-                <p className="mt-2 text-sm text-muted">à épargner {selected === current ? { daily: "aujourd’hui", weekly: "cette semaine", monthly: "ce mois-ci" }[f] : "pour cette échéance"}</p>
+                {selectedFlexible ? (
+                  <>
+                    <p className="mt-2 text-2xl font-bold leading-tight tracking-tight text-navy">Épargne libre</p>
+                    <p className="mt-1 text-sm text-muted">Aucun montant cible {selected === current ? "aujourd’hui" : "pour cette journée"}.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-2 text-[44px] font-bold leading-none tracking-tight tnum">{fcfa(expectedAmount(selectedLevel.base_amount, selected))}</p>
+                    <p className="mt-2 text-sm text-muted">à épargner {selected === current ? { daily: "aujourd’hui", weekly: "cette semaine", monthly: "ce mois-ci" }[f] : "pour cette échéance"}</p>
+                  </>
+                )}
               </div>
               {byIndex.has(selected) && (
                 <Badge tone={WORD[byIndex.get(selected)!.answer][1]} className="px-3 py-1.5 text-[13px]">
-                  Épargné : {fcfa(byIndex.get(selected)!.amount)}
+                  {byIndex.get(selected)!.answer === "no" ? "Rien épargné" : `Épargné : ${fcfa(byIndex.get(selected)!.amount)}`}
                 </Badge>
               )}
             </div>
             <div className="mt-5">
               <SavingsMarker
-                key={`${f}-${selected}-${byIndex.get(selected)?.answer ?? ""}`}
+                key={`${f}-${selected}-${selectedLevel.base_amount}-${byIndex.get(selected)?.answer ?? ""}`}
                 frequency={f}
                 index={selected}
                 expected={expectedAmount(selectedLevel.base_amount, selected)}
+                flexible={selectedFlexible}
                 current={byIndex.get(selected)}
               />
             </div>
@@ -110,13 +125,22 @@ export default async function SavingsPage({ searchParams }: PageProps<"/epargne"
           </div>
         </div>
 
-        <Card>
-          <CardTitle>Vers mon objectif de l’année</CardTitle>
-          <Progress value={(stats.savings_total / target) * 100} tone="brand" className="h-2.5" />
-          <p className="mt-3 text-sm text-muted tnum">
-            <strong className="font-semibold text-ink">{fcfa(stats.savings_total)}</strong> sur {fcfa(target)} au 31 décembre 2027.
-          </p>
-        </Card>
+        {target !== null ? (
+          <Card>
+            <CardTitle>Vers mon objectif de l’année</CardTitle>
+            <Progress value={(stats.savings_total / target) * 100} tone="brand" className="h-2.5" />
+            <p className="mt-3 text-sm text-muted tnum">
+              <strong className="font-semibold text-ink">{fcfa(stats.savings_total)}</strong> sur {fcfa(target)} au 31 décembre 2027.
+            </p>
+          </Card>
+        ) : (
+          <Card>
+            <CardTitle>Mon épargne libre</CardTitle>
+            <p className="text-sm leading-relaxed text-muted">
+              Chaque montant positif enregistré compte comme une journée réussie. Tu as mis de côté <strong className="font-semibold text-ink tnum">{fcfa(stats.savings_total)}</strong> au total.
+            </p>
+          </Card>
+        )}
 
         <Card>
           <CardTitle>Mon calendrier</CardTitle>
@@ -135,18 +159,38 @@ export default async function SavingsPage({ searchParams }: PageProps<"/epargne"
                 {Array.from({ length: Number(monthEnd(month).slice(8)) }, (_, k) => {
                   const i = dayOfYear(monthStart(month)) + k;
                   const entry = byIndex.get(i);
+                  const dayLevel = levelFor(segments, f, i);
+                  const dayFlexible = dayLevel ? isFlexibleLevel(f, dayLevel.base_amount) : false;
                   const cls = cx(
-                    "grid aspect-square place-items-center rounded-full text-[13px] font-semibold tnum transition-transform",
+                    "grid aspect-square place-content-center justify-items-center rounded-full text-[13px] font-semibold tnum transition-transform",
                     entry ? TONE[entry.answer] : periodStart(f, i) > today ? "text-faint/60" : "bg-paper text-ink/70",
                     i === current && "outline-dashed outline-[1.5px] outline-offset-2 outline-brand",
                     i === selected && i !== current && "ring-2 ring-accent ring-offset-2 ring-offset-surface",
                   );
+                  const dayContent = (
+                    <>
+                      <span>{k + 1}</span>
+                      {dayFlexible && entry && (
+                        <span className="max-w-full truncate px-0.5 text-[8px] leading-none">
+                          {entry.answer === "no" ? "—" : num(entry.amount)}
+                        </span>
+                      )}
+                    </>
+                  );
                   return canMark(i) ? (
-                    <Link key={i} href={link({ e: i })} scroll={false} aria-label={`${label(i)} : ${fcfa(expectedAmount(level.base_amount, i))}`} className={cx(cls, "active:scale-95")}>
-                      {k + 1}
+                    <Link
+                      key={i}
+                      href={link({ e: i })}
+                      scroll={false}
+                      aria-label={dayFlexible
+                        ? `${label(i)} : ${entry ? entry.answer === "no" ? "rien épargné" : `${fcfa(entry.amount)} épargnés` : "aucun montant noté"}`
+                        : `${label(i)} : ${fcfa(expectedAmount(dayLevel?.base_amount ?? level.base_amount, i))}`}
+                      className={cx(cls, "active:scale-95")}
+                    >
+                      {dayContent}
                     </Link>
                   ) : (
-                    <span key={i} className={cls}>{k + 1}</span>
+                    <span key={i} className={cls}>{dayContent}</span>
                   );
                 })}
               </div>
@@ -176,7 +220,7 @@ export default async function SavingsPage({ searchParams }: PageProps<"/epargne"
             </div>
           )}
           <ul className="mt-5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted">
-            <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-ok" /> OUI</li>
+            {!flexible && <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-ok" /> OUI</li>}
             <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-accent" /> Libre</li>
             <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-no" /> NON</li>
             <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-full outline-dashed outline-[1.5px] outline-offset-1 outline-brand" /> Échéance en cours</li>

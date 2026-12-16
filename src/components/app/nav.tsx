@@ -6,13 +6,13 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand";
 import { cx } from "@/lib/format";
 
-const TABS: Array<{ href: string; label: string; short?: string; icon: LucideIcon; match: string[]; desktopOnly?: boolean }> = [
+const TABS: Array<{ href: string; label: string; short?: string; icon: LucideIcon; match: string[]; mobileMatch?: string[]; desktopOnly?: boolean }> = [
   { href: "/aujourdhui", label: "Aujourd’hui", short: "Jour", icon: CalendarCheck, match: ["/aujourdhui", "/fiche"] },
   { href: "/planification", label: "Planification", short: "Plan", icon: ListTodo, match: ["/planification"] },
-  { href: "/reporting", label: "Reporting", short: "Argent", icon: Wallet, match: ["/reporting"] },
+  { href: "/reporting", label: "Reporting", short: "Argent", icon: Wallet, match: ["/reporting"], mobileMatch: ["/reporting", "/epargne"] },
   { href: "/epargne", label: "Épargne", icon: PiggyBank, match: ["/epargne"] },
-  { href: "/formations", label: "Formations", icon: GraduationCap, match: ["/formations"], desktopOnly: true },
-  { href: "/plus", label: "Plus", icon: Trophy, match: ["/plus", "/formations", "/livres"] },
+  { href: "/formations", label: "Formations", short: "Formation", icon: GraduationCap, match: ["/formations"], mobileMatch: ["/formations", "/livres"] },
+  { href: "/plus", label: "Plus", icon: Trophy, match: ["/plus"] },
   { href: "/livres", label: "Livres", icon: BookOpen, match: ["/livres"], desktopOnly: true },
 ];
 
@@ -29,8 +29,8 @@ export function TabBar() {
       <div className="absolute inset-x-0 bottom-0 h-32 bg-linear-to-t from-paper via-paper/85 to-transparent" aria-hidden="true" />
       <div className="relative px-4 pt-3 safe-bottom">
         <ul className="glass pointer-events-auto mx-auto grid max-w-[25rem] grid-cols-5 gap-1 rounded-[26px] p-1.5">
-          {TABS.filter((t) => !t.desktopOnly).map((t) => {
-            const active = isActive(path, t.match);
+          {TABS.filter((t) => !t.desktopOnly && t.href !== "/epargne").map((t) => {
+            const active = isActive(path, t.mobileMatch ?? t.match);
             return (
               <li key={t.href}>
                 <Link

@@ -1,5 +1,5 @@
 // Règles du Challenge Épargne 2027. Ce module reflète exactement la logique
-// de la base (migrations/0002) : la base fait foi, ce fichier sert à l'affichage.
+// de la base (migrations/0002 et 0010) : la base fait foi, ce fichier sert à l'affichage.
 
 import { YEAR_END, YEAR_START, addDays, dayOfYear, inYear, monthEnd, monthOf, monthStart, weekEnd, weekOf, weekStart } from "@/lib/dates";
 import type { Enrollment, Frequency } from "@/lib/types";
@@ -65,7 +65,11 @@ export function levelFor(segments: Segment[], f: Frequency, i: number): Segment 
 export const currentLevel = (segments: Segment[]): Segment | null => segments.at(-1) ?? null;
 
 export const levelLabel = (f: Frequency, base: number) =>
-  `${new Intl.NumberFormat("fr-FR").format(base)} F par ${UNIT[f]}`;
+  f === "daily" && base === 0
+    ? "Libre · au quotidien"
+    : `${new Intl.NumberFormat("fr-FR").format(base)} F par ${UNIT[f]}`;
+
+export const isFlexibleLevel = (f: Frequency, base: number) => f === "daily" && base === 0;
 
 /** Le participant peut-il encore changer de niveau ce mois-ci ? */
 export function canChangeLevel(enrollments: Enrollment[], today: string): boolean {

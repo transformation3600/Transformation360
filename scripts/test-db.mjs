@@ -203,13 +203,16 @@ await fails("montant nul refusé", B, `insert into public.transactions (tx_date,
 await fails("mouvement au nom d'un autre refusé", B, `insert into public.transactions (user_id, tx_date, kind, label, amount) values ('${A}','2027-01-04','out','x',10)`, "row-level security");
 
 console.log("Challenge Épargne");
+check("niveau quotidien Libre autorisé sans montant de base", (
+  await db.query(`select public.t360_level_ok('daily', 0) as allowed`)
+).rows[0].allowed === true);
 const totals = (await db.query(`
   select f::text, b, (select sum(b * i)::int from generate_series(1, private.period_count(f)) i) total
   from (values ('daily'::public.challenge_frequency,25),('daily',50),('daily',100),
                ('weekly',100),('weekly',250),('weekly',500),('weekly',1000),('weekly',1500),
                ('monthly',5000),('monthly',10000),('monthly',15000),('monthly',20000)) v(f,b)`)).rows;
 const expect = { "daily25": 1669875, "daily50": 3339750, "daily100": 6679500, "weekly100": 137800, "weekly250": 344500, "weekly500": 689000, "weekly1000": 1378000, "weekly1500": 2067000, "monthly5000": 390000, "monthly10000": 780000, "monthly15000": 1170000, "monthly20000": 1560000 };
-check("totaux annuels des 12 niveaux", totals.every((t) => expect[t.f + t.b] === t.total), JSON.stringify(totals));
+check("totaux annuels des 12 niveaux fixes", totals.every((t) => expect[t.f + t.b] === t.total), JSON.stringify(totals));
 const bounds = (await db.query(`select private.period_start('weekly',52)::text s, private.period_end('weekly',52)::text e, private.period_end('weekly',1)::text w1, private.period_end('monthly',2)::text feb`)).rows[0];
 check("semaine 52 : 24 → 31 décembre ; semaine 1 → 7 janvier", bounds.s === "2027-12-24" && bounds.e === "2027-12-31" && bounds.w1 === "2027-01-07" && bounds.feb === "2027-02-28", JSON.stringify(bounds));
 await fails("marquer sans niveau refusé", A, `select public.mark_savings('daily', 4, 'yes')`, "NO_LEVEL_FOR_PERIOD");
@@ -225,6 +228,14 @@ await fails("écriture directe de l'épargne interdite", A, `insert into public.
 const st = (await rows(A, `select * from public.my_stats()`))[0];
 // Jours 1 à 4 dus : 1 et 2 manqués, 3 (Libre) et 4 (OUI) tenus → 50 % ; fiches : 1 sur 4 → 25 %.
 check("indicateurs : épargne 115 F, régularité 50 %, fiches 25 %, score 38", Number(st.savings_total) === 115 && st.savings_pct === 50 && st.sheets_pct === 25 && st.score === 38, JSON.stringify(st, (_, v) => typeof v === "bigint" ? Number(v) : v));
+await as(B, () => db.query(`select public.choose_challenge_level('daily', 0)`));
+await as(B, () => db.query(`select public.mark_savings('daily', 4, 'free', 350)`));
+const flexibleStats = (await rows(B, `select savings_ok, savings_due, savings_pct, savings_total from public.my_stats()`))[0];
+check("niveau Libre enregistre un montant sans cible", (
+  await rows(B, `select amount, expected_amount, base_amount from public.savings_entries where user_id='${B}'`)
+).some((entry) => entry.amount === 350 && entry.expected_amount === 0 && entry.base_amount === 0));
+check("tout dépôt positif valide la régularité du niveau Libre", flexibleStats.savings_ok === 1 && flexibleStats.savings_due === 1 && flexibleStats.savings_pct === 100 && Number(flexibleStats.savings_total) === 350);
+await fails("niveau Libre ne peut pas marquer un montant cible OUI", B, `select public.mark_savings('daily', 4, 'yes')`, "LEVEL_INVALID");
 await as(A, () => db.query(`select public.choose_challenge_level('weekly', 100)`));
 await fails("deuxième changement de niveau dans le mois refusé", A, `select public.choose_challenge_level('weekly', 250)`, "LEVEL_CHANGE_LIMIT");
 await fails("niveau inexistant refusé", B, `select public.choose_challenge_level('daily', 30)`, "LEVEL_INVALID");
@@ -234,7 +245,9 @@ console.log("Cloisonnement des données");
 check("B ne voit aucune fiche de A", (await rows(B, `select 1 from public.daily_sheets`)).length === 0);
 check("B ne voit aucun objectif de A", (await rows(B, `select 1 from public.daily_objectives`)).length === 0);
 check("A ne voit aucun mouvement de B", (await rows(A, `select 1 from public.transactions`)).length === 0);
-check("A ne voit aucune épargne de B / B aucune de A", (await rows(B, `select 1 from public.savings_entries`)).length === 0);
+check("A ne voit aucune épargne de B / B aucune de A",
+  (await rows(A, `select 1 from public.savings_entries where user_id='${B}'`)).length === 0
+  && (await rows(B, `select 1 from public.savings_entries where user_id='${A}'`)).length === 0);
 check("A ne voit que son propre profil", (await rows(A, `select id from public.profiles`)).length === 1);
 check("A ne voit que son code", (await rows(A, `select code from public.access_codes`)).length === 1);
 await fails("A ne peut pas se promouvoir administrateur", A, `update public.profiles set role = 'admin' where id = '${A}'`, "permission denied");

@@ -8,12 +8,12 @@ import { chooseLevelAction, markSavingsAction } from "@/lib/actions/participant"
 import { cx, fcfa } from "@/lib/format";
 import type { Frequency, SavingsAnswer } from "@/lib/types";
 
-type MarkerProps = { frequency: Frequency; index: number; expected: number; current?: { answer: SavingsAnswer; amount: number } };
+type MarkerProps = { frequency: Frequency; index: number; expected: number; flexible?: boolean; current?: { answer: SavingsAnswer; amount: number } };
 
 /** Les trois réponses d'une échéance : OUI, Libre (montant saisi) ou NON. */
-export function SavingsMarker({ frequency, index, expected, current }: MarkerProps) {
+export function SavingsMarker({ frequency, index, expected, flexible = false, current }: MarkerProps) {
   const router = useRouter();
-  const [free, setFree] = useState(current?.answer === "free");
+  const [free, setFree] = useState(flexible || current?.answer === "free");
   const [amount, setAmount] = useState(current?.answer === "free" ? String(current.amount) : "");
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
@@ -48,11 +48,13 @@ export function SavingsMarker({ frequency, index, expected, current }: MarkerPro
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2">
-        {choice("yes", "OUI", "bg-ok text-white")}
-        {choice("free", "Libre", "bg-accent text-accent-ink")}
-        {choice("no", "NON", "bg-no text-white")}
-      </div>
+      {!flexible && (
+        <div className="grid grid-cols-3 gap-2">
+          {choice("yes", "OUI", "bg-ok text-white")}
+          {choice("free", "Libre", "bg-accent text-accent-ink")}
+          {choice("no", "NON", "bg-no text-white")}
+        </div>
+      )}
 
       {free && (
         <form
@@ -64,19 +66,31 @@ export function SavingsMarker({ frequency, index, expected, current }: MarkerPro
             mark("free", n);
           }}
         >
-          <label htmlFor="free-amount" className="block text-sm font-semibold text-accent-deep">Montant réellement épargné</label>
-          <input id="free-amount" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d\s]/g, ""))} inputMode="numeric" autoComplete="off" placeholder={`Prévu : ${fcfa(expected)}`} className="field text-xl font-semibold tnum" />
-          <p className="text-[13px] text-accent-deep/80">Plus ou moins que prévu, c’est permis. L’essentiel, c’est d’épargner à chaque échéance.</p>
+          <label htmlFor="free-amount" className="block text-sm font-semibold text-accent-deep">
+            {flexible ? "Combien as-tu mis de côté ?" : "Montant réellement épargné"}
+          </label>
+          <input id="free-amount" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d\s]/g, ""))} inputMode="numeric" autoComplete="off" placeholder={flexible ? "Ex. 500 F" : `Prévu : ${fcfa(expected)}`} className="field text-xl font-semibold tnum" />
+          <p className="text-[13px] text-accent-deep/80">
+            {flexible ? "Aucun montant minimum : note simplement ce que tu as pu épargner." : "Plus ou moins que prévu, c’est permis. L’essentiel, c’est d’épargner à chaque échéance."}
+          </p>
           <Button type="submit" variant="accent" block disabled={pending}>
-            {pending && <Spinner />} Enregistrer ce montant
+            {pending && <Spinner />} {flexible ? "Enregistrer mon épargne" : "Enregistrer ce montant"}
           </Button>
         </form>
       )}
 
+      {flexible && (
+        <Button type="button" variant="outline" block disabled={pending} onClick={() => mark("no")}>
+          {pending && <Spinner />} Je n’ai rien épargné pour cette journée
+        </Button>
+      )}
+
       {error && <Notice tone="no">{error}</Notice>}
-      <p className="text-[13px] leading-relaxed text-muted">
-        <strong className="font-semibold text-ink">OUI</strong> : j’ai épargné le montant prévu. <strong className="font-semibold text-ink">Libre</strong> : j’ai épargné un autre montant. <strong className="font-semibold text-ink">NON</strong> : je n’ai rien épargné.
-      </p>
+      {!flexible && (
+        <p className="text-[13px] leading-relaxed text-muted">
+          <strong className="font-semibold text-ink">OUI</strong> : j’ai épargné le montant prévu. <strong className="font-semibold text-ink">Libre</strong> : j’ai épargné un autre montant. <strong className="font-semibold text-ink">NON</strong> : je n’ai rien épargné.
+        </p>
+      )}
     </div>
   );
 }

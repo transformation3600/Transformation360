@@ -28,6 +28,21 @@ export default async function LevelPage() {
         {level && !allowed && <Notice tone="accent">Tu as déjà changé de niveau ce mois-ci. Tu pourras le refaire le mois prochain. Ton épargne déjà réalisée reste acquise.</Notice>}
         {level && allowed && <Notice>Tu peux changer de niveau une fois par mois. Ton épargne déjà réalisée reste acquise, et les prochaines échéances suivront le nouveau niveau.</Notice>}
 
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[17px] font-semibold tracking-tight text-navy">Libre · chaque jour</h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted">Aucun montant n’est fixé à l’avance. Chaque jour, note ce que tu as pu mettre de côté. Tout montant positif compte pour ta régularité.</p>
+            </div>
+            <ChooseLevelButton
+              frequency="daily"
+              base={0}
+              current={level?.frequency === "daily" && level.base_amount === 0}
+              disabled={!allowed}
+            />
+          </div>
+        </Card>
+
         {(Object.keys(LEVELS) as Frequency[]).map((f) => (
           <Card key={f}>
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4">
@@ -51,7 +66,7 @@ export default async function LevelPage() {
         ))}
 
         <Notice tone="accent">
-          Les niveaux quotidiens deviennent exigeants en fin d’année : à 100 F par jour, le mois de décembre dépasse un million de francs. Les jours difficiles, l’option <strong className="font-semibold">Libre</strong> te permet d’épargner ce que tu peux.
+          Avec les niveaux à montant fixe, tu peux aussi choisir la réponse <strong className="font-semibold">Libre</strong> pour noter un montant différent à une échéance. Le niveau « Libre · chaque jour » est différent : aucun montant cible n’est défini.
         </Notice>
       </div>
     </Page>

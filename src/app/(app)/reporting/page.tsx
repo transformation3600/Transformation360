@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
 import { ReportActions } from "@/components/app/report-actions";
-import { Page, PageHeader, Section, StepPill } from "@/components/app/shell";
+import { FinanceNav, Page, PageHeader, Section, StepPill } from "@/components/app/shell";
 import { TxForm, TxList } from "@/components/app/tx";
 import { Card, CardTitle } from "@/components/ui";
 import { requireParticipant } from "@/lib/dal";
@@ -66,6 +66,7 @@ export default async function ReportingPage({ searchParams }: PageProps<"/report
         accent="financier."
         action={<StepPill prev={`/reporting?date=${addDays(date, -1)}`} next={date < today ? `/reporting?date=${addDays(date, 1)}` : undefined} />}
       />
+      <FinanceNav active="reporting" />
       <div className="space-y-8 stagger">
         <section className="relative overflow-hidden rounded-[28px] bg-navy p-5 text-white shadow-[0_24px_48px_-28px_rgb(10_47_110/0.7)] sm:p-6">
           <div className="pointer-events-none absolute -right-16 -top-24 size-56 rounded-full bg-azure/45 blur-[70px]" />

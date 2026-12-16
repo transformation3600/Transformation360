@@ -9,8 +9,8 @@ export const readFilters = (params: Record<string, unknown>): SuiviFilters => ({
   session: one(params.session), pays: one(params.pays), ville: one(params.ville), niveau: one(params.niveau), tri: one(params.tri),
 });
 
-export const levelKey = (p: AdminParticipant) => (p.level_frequency && p.level_base ? `${p.level_frequency}-${p.level_base}` : "");
-export const levelText = (p: AdminParticipant) => (p.level_frequency && p.level_base ? levelLabel(p.level_frequency, p.level_base) : "Aucun niveau");
+export const levelKey = (p: AdminParticipant) => (p.level_frequency && p.level_base !== null ? `${p.level_frequency}-${p.level_base}` : "");
+export const levelText = (p: AdminParticipant) => (p.level_frequency && p.level_base !== null ? levelLabel(p.level_frequency, p.level_base) : "Aucun niveau");
 
 /** Filtres et tri du suivi, partagés par l'écran et l'export tableur. */
 export function applyFilters(people: AdminParticipant[], f: SuiviFilters): AdminParticipant[] {

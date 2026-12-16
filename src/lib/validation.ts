@@ -112,7 +112,7 @@ export const transactionSchema = z.object({
 
 export const levelSchema = z
   .object({ frequency: z.enum(["daily", "weekly", "monthly"]), base: z.number().int() })
-  .refine((v) => LEVELS[v.frequency].includes(v.base), "Ce niveau n’existe pas.");
+  .refine((v) => (v.frequency === "daily" && v.base === 0) || LEVELS[v.frequency].includes(v.base), "Ce niveau n’existe pas.");
 
 export const savingsSchema = z
   .object({

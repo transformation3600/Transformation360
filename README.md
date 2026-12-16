@@ -57,7 +57,7 @@ Rôles : `participant`, `admin`, `super_admin`. Les leçons, ressentis et le dé
 ### 1. Supabase
 
 1. Créer le projet (région proche des utilisateurs, par exemple `eu-west`).
-2. Exécuter dans l'ordre tous les fichiers de `supabase/migrations`, de `0001_schema.sql` à `0009_books.sql` (ou utiliser `pnpm db:reset` en local).
+2. Exécuter dans l'ordre tous les fichiers de `supabase/migrations`, de `0001_schema.sql` à `0010_flexible_savings_level.sql` (ou utiliser `pnpm db:reset` en local).
 3. **Authentication > Providers > Email** : laisser « Confirm email » **activé** (l'inscription par code passe par le serveur, qui confirme lui-même l'adresse ; cette option bloque les inscriptions directes sur l'API). Activer la protection contre les mots de passe compromis si l'offre le permet.
 4. **Authentication > Providers > Google** : renseigner l'identifiant et le secret OAuth créés dans Google Cloud Console. URI de redirection à déclarer chez Google : `https://<projet>.supabase.co/auth/v1/callback`.
 5. **Authentication > URL Configuration** : Site URL = `https://<domaine>` ; Redirect URLs = `https://<domaine>/auth/callback` et `https://<domaine>/auth/admin-magic`. Pour tester Google sur une Preview Vercel, ajoute aussi son URL exacte suivie de `/auth/callback` et `/auth/admin-magic`, et configure `NEXT_PUBLIC_SITE_URL` pour cet environnement. Garde des URL précises en production.
@@ -116,7 +116,7 @@ Le script utilise `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` de `.env.local`.
 - Fuseau de référence : Africa/Douala (UTC+1). Montants en francs CFA, entiers.
 - Semaine 1 = 1er au 7 janvier 2027 ; semaine 52 = 24 au 31 décembre.
 - Fiche du jour : 1 à 5 objectifs, modifiable pendant 7 jours.
-- Challenge : montant attendu = base × rang de l'échéance ; un changement de niveau par mois.
+- Challenge : montant attendu = base × rang de l'échéance pour les niveaux fixes ; le niveau quotidien « Libre » n'impose aucun montant et compte chaque dépôt positif dans la régularité. Un changement de niveau par mois.
 - Classement : moyenne de la régularité des fiches et de la régularité de l'épargne ; initiales pour qui le demande.
 
 ## Ce qui reste à brancher

@@ -26,7 +26,7 @@ const TOOLS: Array<{ n: string; title: string; text: string; thumb?: StaticImage
   { n: "01", title: "La fiche du jour", text: "Un à cinq objectifs le matin, chacun avec son plan d’action. Le soir, tu coches, tu notes ton niveau, ta leçon et ton ressenti." },
   { n: "02", title: "La planification", thumb: heroPlanning, text: "Ta cascade : le mois se découpe en semaines, la semaine en journées. Avec le bilan de chaque semaine et de chaque mois." },
   { n: "03", title: "Le reporting financier", text: "Chaque franc qui entre, chaque franc qui sort. Le solde du jour, de la semaine et du mois se calcule tout seul." },
-  { n: "04", title: "Le Challenge Épargne 2027", thumb: heroSaving, text: "Douze niveaux, de 25 F par jour à 20 000 F par mois. Tu réponds OUI, Libre ou NON, et tu vois ton épargne grandir." },
+  { n: "04", title: "Le Challenge Épargne 2027", thumb: heroSaving, text: "Douze niveaux à montant fixe, ou un niveau Libre pour noter chaque jour ce que tu as pu épargner. Tu vois ton épargne grandir à ton rythme." },
 ];
 
 const STEPS = [

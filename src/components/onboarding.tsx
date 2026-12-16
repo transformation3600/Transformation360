@@ -52,7 +52,7 @@ const SLIDES: Array<{ eyebrow: string; title: string; accent: string; text: stri
     eyebrow: "Le Challenge Épargne 2027",
     title: "Ton épargne",
     accent: "grandit.",
-    text: "Choisis ton niveau parmi douze. À chaque échéance, tu réponds OUI, Libre ou NON. Ton argent reste là où tu le places.",
+    text: "Choisis parmi douze niveaux à montant fixe, ou le niveau Libre pour noter chaque jour ce que tu as pu épargner. Ton argent reste là où tu le places.",
     Screen: SavingsScreen,
   },
 ];

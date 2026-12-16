@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Page, Section, StepPill, Tile, Tiles } from "@/components/app/shell";
 import { LinkButton, Notice, Ring } from "@/components/ui";
-import { currentLevel, expectedAmount, periodOf, toSegments, UNIT } from "@/lib/challenge";
+import { currentLevel, expectedAmount, isFlexibleLevel, periodOf, toSegments, UNIT } from "@/lib/challenge";
 import { requireParticipant } from "@/lib/dal";
 import { dayAverage, getChallenge, getMyStats, getSheet, getSheetDates, getStreak, getTrainings, getTransactions, totals } from "@/lib/data";
 import { YEAR_START, addDays, capitalize, formatLong, isIsoDate, todayWAT, weekdayOf } from "@/lib/dates";
@@ -33,6 +33,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/aujourdhui
 
   // Échéance d'épargne en cours pour la date affichée.
   const level = currentLevel(toSegments(challenge.enrollments));
+  const flexible = level ? isFlexibleLevel(level.frequency, level.base_amount) : false;
   const index = level ? periodOf(level.frequency, asked) : null;
   const entry = level && index ? challenge.entries.find((e) => e.frequency === level.frequency && e.period_index === index) : undefined;
   const period = level ? { daily: "aujourd’hui", weekly: "cette semaine", monthly: "ce mois-ci" }[level.frequency] : "";
@@ -170,18 +171,22 @@ export default async function TodayPage({ searchParams }: PageProps<"/aujourdhui
               <PiggyBank className="size-6" strokeWidth={1.8} aria-hidden="true" />
             </span>
             <p className="min-w-0 flex-1 text-sm leading-snug text-muted">
-              <strong className="block text-[15px] font-semibold text-ink">Douze niveaux</strong>
-              Choisis celui que tu tiendras toute l’année.
+              <strong className="block text-[15px] font-semibold text-ink">Treize niveaux</strong>
+              Douze montants fixes, ou le niveau Libre sans montant imposé.
             </p>
             <LinkButton href="/epargne/niveau" variant="accent" size="sm" className="rounded-full">Choisir</LinkButton>
           </div>
         ) : (
           <Tiles>
-            <Tile icon={PiggyBank} tone="accent" label="Mon niveau" value={`${fcfa(level.base_amount)} / ${UNIT[level.frequency]}`} href="/epargne/niveau" />
+            <Tile icon={PiggyBank} tone="accent" label="Mon niveau" value={flexible ? "Libre · quotidien" : `${fcfa(level.base_amount)} / ${UNIT[level.frequency]}`} href="/epargne/niveau" />
             <Tile
               icon={CalendarClock}
               label={index ? capitalize(period) : "Début"}
-              value={index ? fcfa(entry ? entry.amount : expectedAmount(level.base_amount, index)) : "1er janv."}
+              value={index
+                ? entry
+                  ? entry.answer === "no" ? "0 F" : fcfa(entry.amount)
+                  : flexible ? "À noter" : fcfa(expectedAmount(level.base_amount, index))
+                : "1er janv."}
               href="/epargne"
             />
             {entry ? (
