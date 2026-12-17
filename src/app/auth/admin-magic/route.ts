@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { grantAdminMagicSession, logAdminMagicLinkFailure } from "@/lib/admin-auth";
+import { env } from "@/lib/env";
 import { clientIp, strictRateLimit } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +28,7 @@ function renderConfirmationPage(tokenHash: string) {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="no-referrer">
+    <meta name="referrer" content="strict-origin">
     <title>Confirmer la connexion · TRANSFORMATION 360</title>
   </head>
   <body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f5f9;color:#142744;font-family:Arial,Helvetica,sans-serif">
@@ -47,7 +48,9 @@ function renderConfirmationPage(tokenHash: string) {
       "Cache-Control": "private, no-store",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       "Content-Type": "text/html; charset=utf-8",
-      "Referrer-Policy": "no-referrer",
+      // Pas « no-referrer » : le navigateur enverrait alors « Origin: null » avec
+      // le formulaire, et le contrôle d’origine du POST refuserait la connexion.
+      "Referrer-Policy": "strict-origin",
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex, nofollow",
     },
@@ -68,7 +71,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const ip = await clientIp();
   const origin = request.headers.get("origin");
-  if (origin !== request.nextUrl.origin) {
+  // Derrière un proxy, l’origine vue par le serveur peut différer de l’adresse
+  // publique : l’origine admin configurée fait aussi foi.
+  if (!origin || (origin !== request.nextUrl.origin && origin !== env.adminSiteUrl)) {
     await logAdminMagicLinkFailure(ip, "invalid_origin");
     return new NextResponse("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } });
   }
