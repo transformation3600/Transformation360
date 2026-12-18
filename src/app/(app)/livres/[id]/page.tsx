@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { BookReader } from "@/components/app/book-reader";
 import { Page, PageHeader } from "@/components/app/shell";
 import { requireParticipant } from "@/lib/dal";
 import { getBook } from "@/lib/data";
@@ -22,12 +23,7 @@ export default async function BookReaderPage({ params }: { params: Promise<{ id:
             {book.description}
           </p>
         )}
-        <iframe
-          src={`/api/books/${book.id}/file#toolbar=0&navpanes=0`}
-          title={`Lecture de ${book.title}`}
-          className="block h-[72dvh] min-h-[480px] w-full overflow-hidden rounded-[20px] border border-line bg-white lg:h-[78dvh]"
-          loading="eager"
-        />
+        <BookReader src={`/api/books/${book.id}/file`} title={book.title} />
         <p className="px-1 text-xs leading-relaxed text-muted">Le livre s’ouvre ici dans la plateforme. Une connexion internet est nécessaire pour lire le PDF.</p>
       </div>
     </Page>
