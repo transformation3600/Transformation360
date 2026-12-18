@@ -18,7 +18,7 @@ export default async function AdminBooksPage() {
 
   return (
     <>
-      <AdminTitle title="Livres" accent="à lire.">Dépose les PDF dans le bucket R2 privé, puis publie-les pour les participants actifs.</AdminTitle>
+      <AdminTitle title="Livres" accent="à lire.">Dépose un PDF, vérifie sa couverture, puis publie-le pour les participants.</AdminTitle>
       <div className="grid gap-4 stagger lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
         <Card>
           <CardTitle>Ajouter un livre</CardTitle>
@@ -31,10 +31,15 @@ export default async function AdminBooksPage() {
           ) : (
             <ul className="divide-y divide-line">
               {books.map((book) => (
-                <li key={book.id} className="flex gap-3 py-4 first:pt-0 last:pb-0">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand">
-                    <FileText className="size-5" aria-hidden="true" />
-                  </span>
+                <li key={book.id} className="flex gap-4 py-4 first:pt-0 last:pb-0">
+                  {book.cover_object_key ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- couverture servie par une route authentifiée
+                    <img src={`/api/admin/books/${book.id}/cover`} alt="" width={64} height={85} loading="lazy" className="aspect-[3/4] w-16 shrink-0 self-start rounded-lg bg-brand-50 object-cover ring-1 ring-line" />
+                  ) : (
+                    <span className="grid aspect-[3/4] w-16 shrink-0 place-items-center self-start rounded-lg bg-brand-50 text-brand ring-1 ring-line">
+                      <FileText className="size-5" aria-hidden="true" />
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold leading-snug text-navy">{book.title}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">

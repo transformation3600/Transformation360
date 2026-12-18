@@ -3,13 +3,15 @@
 import { Check, Copy } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { Select, Switch, TextArea } from "@/components/admin/fields";
 import { EMPTY, FormMessage, Spinner, Submit, TextField } from "@/components/form";
 import { Button, buttonClass } from "@/components/ui";
 import {
-  broadcastAction, createCodeAction, createReminderAction, createStaffAction, createTrainingAction, deleteAccountAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
+  broadcastAction, createCodeAction, createReminderAction, createStaffAction, createTrainingAction, deleteAccountAction, fetchTrainingMetaAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
   nudgeAction, removeStaffAction, setStatusAction, toggleCodeAction, toggleReminderAction, toggleTrainingAction,
 } from "@/lib/actions/admin";
 import type { ActionResult } from "@/lib/types";
+import { youtubeId, youtubeThumb } from "@/lib/youtube";
 
 /** Bouton qui lance une action serveur, avec confirmation facultative pour les gestes irréversibles. */
 function ActionButton({
@@ -168,13 +170,10 @@ type Option = { id: string; label: string };
 
 function TargetSelect({ codes }: { codes: Option[] }) {
   return (
-    <div>
-      <label htmlFor="target" className="mb-1.5 block text-sm font-medium">Destinataires</label>
-      <select id="target" name="target_code_id" defaultValue="" className="field appearance-none">
-        <option value="">Tous les participants</option>
-        {codes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-      </select>
-    </div>
+    <Select label="Destinataires" name="target_code_id" defaultValue="">
+      <option value="">Tous les participants</option>
+      {codes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+    </Select>
   );
 }
 
@@ -183,34 +182,24 @@ export function ReminderForm({ codes }: { codes: Option[] }) {
   const [moment, setMoment] = useState("morning");
   return (
     <form action={action} className="space-y-4" noValidate>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="moment" className="mb-1.5 block text-sm font-medium">Moment</label>
-          <select id="moment" name="moment" value={moment} onChange={(e) => setMoment(e.target.value)} className="field appearance-none">
-            <option value="morning">Chaque matin</option>
-            <option value="evening">Chaque soir</option>
-            <option value="sunday">Chaque dimanche</option>
-            <option value="month_end">Dernier jour du mois</option>
-            <option value="once">Une seule fois</option>
-          </select>
-        </div>
+      <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-3">
+        <Select label="Moment" name="moment" value={moment} onChange={(e) => setMoment(e.target.value)}>
+          <option value="morning">Chaque matin</option>
+          <option value="evening">Chaque soir</option>
+          <option value="sunday">Chaque dimanche</option>
+          <option value="month_end">Dernier jour du mois</option>
+          <option value="once">Une seule fois</option>
+        </Select>
         <TextField label="Heure (Douala)" name="send_time" type="time" defaultValue="06:30" required error={state.fields?.send_time} />
       </div>
       {moment === "once" && <TextField label="Date d’envoi" name="once_date" type="date" required error={state.fields?.once_date} />}
-      <div>
-        <label htmlFor="channel" className="mb-1.5 block text-sm font-medium">Canal</label>
-        <select id="channel" name="channel" defaultValue="push" className="field appearance-none">
-          <option value="push">Notification</option>
-          <option value="both">Notification et WhatsApp</option>
-          <option value="whatsapp">WhatsApp (dès que le canal sera en place)</option>
-        </select>
-      </div>
+      <Select label="Canal" name="channel" defaultValue="push">
+        <option value="push">Notification</option>
+        <option value="both">Notification et WhatsApp</option>
+        <option value="whatsapp">WhatsApp (dès que le canal sera en place)</option>
+      </Select>
       <TargetSelect codes={codes} />
-      <div>
-        <label htmlFor="message" className="mb-1.5 block text-sm font-medium">Message</label>
-        <textarea id="message" name="message" rows={3} maxLength={500} required className="field resize-none" aria-invalid={state.fields?.message ? true : undefined} />
-        {state.fields?.message && <p role="alert" className="mt-1.5 text-[13px] text-no">{state.fields.message}</p>}
-      </div>
+      <TextArea label="Message" name="message" maxLength={500} required error={state.fields?.message} />
       <FormMessage state={state} />
       <Submit>Programmer le rappel</Submit>
     </form>
@@ -222,11 +211,7 @@ export function BroadcastForm({ codes }: { codes: Option[] }) {
   return (
     <form action={action} className="space-y-4" noValidate>
       <TargetSelect codes={codes} />
-      <div>
-        <label htmlFor="bmessage" className="mb-1.5 block text-sm font-medium">Message</label>
-        <textarea id="bmessage" name="message" rows={3} maxLength={500} required className="field resize-none" />
-        {state.fields?.message && <p role="alert" className="mt-1.5 text-[13px] text-no">{state.fields.message}</p>}
-      </div>
+      <TextArea label="Message" name="message" maxLength={500} required error={state.fields?.message} />
       <FormMessage state={state} />
       <Submit variant="accent">Envoyer maintenant</Submit>
     </form>
@@ -280,21 +265,68 @@ export function TrainingForm() {
   const [state, action] = useActionState(createTrainingAction, EMPTY);
   const f = state.fields;
   return (
-    <form action={action} key={state.ok ? state.message : "form"} className="space-y-4" noValidate>
-      <TextField label="Lien de la vidéo YouTube" name="url" type="url" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" autoComplete="off" required error={f?.url} hint="Colle le lien copié depuis YouTube ou depuis le bouton Partager." />
-      <TextField label="Titre de la formation" name="title" maxLength={140} required error={f?.title} />
-      <div>
-        <label htmlFor="training-description" className="mb-1.5 block text-sm font-medium text-ink">Description</label>
-        <textarea id="training-description" name="description" rows={3} maxLength={600} placeholder="Facultatif : ce que le participant va apprendre." className="field resize-none" />
-        {f?.description && <p role="alert" className="mt-1.5 text-[13px] text-no">{f.description}</p>}
-      </div>
-      <label className="flex items-center gap-3 text-sm">
-        <input type="checkbox" name="draft" className="size-5 accent-[var(--color-brand)]" />
-        Garder en brouillon : ne pas encore la montrer aux participants
-      </label>
+    <form action={action} className="space-y-4" noValidate>
+      <TrainingFields key={state.ok ? state.message : "form"} errors={f} />
+      <Switch name="draft" label="Garder en brouillon" description="Les participants ne la verront qu’une fois publiée." />
       <FormMessage state={state} />
       <Submit>Ajouter la formation</Submit>
     </form>
+  );
+}
+
+/**
+ * Lien, titre et description. Dès qu'un lien YouTube valide est collé, le titre
+ * et la description sont lus sur YouTube et préremplis ; un champ que l'admin a
+ * déjà modifié à la main n'est jamais écrasé.
+ */
+function TrainingFields({ errors }: { errors?: Record<string, string> }) {
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const edited = useRef({ title: false, description: false });
+  const lastVideo = useRef<string | null>(null);
+  const video = youtubeId(url);
+
+  async function lookup(url: string) {
+    const video = youtubeId(url);
+    if (!video || video === lastVideo.current) return;
+    lastVideo.current = video;
+    setLoading(true);
+    setNote(null);
+    try {
+      const result = await fetchTrainingMetaAction(url);
+      if (lastVideo.current !== video) return;
+      if (!result.ok) {
+        setNote({ ok: false, text: result.message });
+        return;
+      }
+      if (!edited.current.title) setTitle(result.title);
+      if (!edited.current.description) setDescription(result.description);
+      setNote({ ok: true, text: result.description ? "Titre et description récupérés depuis YouTube. Tu peux les modifier." : "Titre récupéré depuis YouTube. Cette vidéo n’a pas de description." });
+    } catch {
+      if (lastVideo.current === video) setNote({ ok: false, text: "Impossible de joindre YouTube. Saisis le titre à la main." });
+    } finally {
+      if (lastVideo.current === video) setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <TextField label="Lien de la vidéo YouTube" name="url" type="url" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" autoComplete="off" required error={errors?.url} hint="Colle le lien : le titre et la description se remplissent tout seuls." value={url} onChange={(event) => { setUrl(event.target.value); void lookup(event.target.value); }} />
+      {video && (
+        <div className="flex items-center gap-3 rounded-control border border-line bg-surface p-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element -- miniature servie par YouTube */}
+          <img src={youtubeThumb(video)} alt="" width={112} height={63} className="aspect-video w-28 shrink-0 rounded-lg bg-paper object-cover" />
+          <p aria-live="polite" className={`flex min-w-0 items-center gap-2 text-[13px] leading-snug ${note && !note.ok ? "text-no" : "text-muted"}`}>
+            {loading ? <><Spinner className="shrink-0" /> Lecture de la vidéo sur YouTube…</> : note?.text ?? "Vidéo reconnue."}
+          </p>
+        </div>
+      )}
+      <TextField label="Titre de la formation" name="title" maxLength={140} required error={errors?.title} value={title} onChange={(event) => { edited.current.title = event.target.value !== ""; setTitle(event.target.value); }} />
+      <TextArea label="Description" name="description" rows={5} maxLength={600} placeholder="Facultatif : ce que le participant va apprendre." error={errors?.description} value={description} onChange={(event) => { edited.current.description = event.target.value !== ""; setDescription(event.target.value); }} />
+    </>
   );
 }
 

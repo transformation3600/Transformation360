@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AdminTitle } from "@/components/admin/title";
@@ -17,10 +17,13 @@ function Select({ name, label, value, options }: { name: string; label: string; 
   return (
     <label className="block text-xs font-medium text-muted">
       {label}
-      <select name={name} defaultValue={value} className="field mt-1 appearance-none !py-2.5 !text-sm">
-        <option value="">Tous</option>
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
+      <span className="relative mt-1 block">
+        <select name={name} defaultValue={value} className="field cursor-pointer appearance-none !py-2.5 !pr-9 !text-sm">
+          <option value="">Tous</option>
+          {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+      </span>
     </label>
   );
 }
@@ -54,11 +57,14 @@ export default async function SuiviPage({ searchParams }: PageProps<"/admin/suiv
         <Select name="niveau" label="Niveau" value={filters.niveau} options={[...levels.entries()]} />
         <label className="block text-xs font-medium text-muted">
           Tri
-          <select name="tri" defaultValue={filters.tri} className="field mt-1 appearance-none !py-2.5 !text-sm">
-            <option value="">Plus récents</option>
-            <option value="haut">Plus réguliers</option>
-            <option value="bas">Moins réguliers</option>
-          </select>
+          <span className="relative mt-1 block">
+            <select name="tri" defaultValue={filters.tri} className="field cursor-pointer appearance-none !py-2.5 !pr-9 !text-sm">
+              <option value="">Plus récents</option>
+              <option value="haut">Plus réguliers</option>
+              <option value="bas">Moins réguliers</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          </span>
         </label>
         <button type="submit" className={buttonClass({ size: "md" }) + " self-end"}>Filtrer</button>
       </form>
