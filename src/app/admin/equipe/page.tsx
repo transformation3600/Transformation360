@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { RemoveStaffButton, StaffEmailRecoveryForm, StaffForm } from "@/components/admin/actions";
 import { AdminTitle } from "@/components/admin/title";
 import { Badge, Card, CardTitle } from "@/components/ui";
@@ -45,7 +46,7 @@ export default async function TeamPage() {
             </ul>
           </Card>
           <Card tone="flat">
-            <CardTitle>Journal des actions sensibles</CardTitle>
+            <CardTitle action={<Link href="/admin/journal" className="text-[13px] font-semibold text-brand underline-offset-4 hover:underline">Tout le journal</Link>}>Dernières actions sensibles</CardTitle>
             {(audit ?? []).length === 0 ? (
               <p className="text-sm text-muted">Aucune action enregistrée.</p>
             ) : (

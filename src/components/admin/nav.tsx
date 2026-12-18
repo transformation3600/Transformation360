@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BookOpen, GraduationCap, KeyRound, LayoutDashboard, LineChart, LogOut, ShieldAlert, ShieldCheck, Trophy, Users, type LucideIcon } from "lucide-react";
+import { Bell, BookOpen, GraduationCap, KeyRound, LayoutDashboard, LineChart, LogOut, ScrollText, ShieldAlert, ShieldCheck, Trophy, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand";
@@ -19,6 +19,7 @@ const LINKS: NavLink[] = [
   { href: "/admin/livres", label: "Livres", icon: BookOpen, group: "Contenus" },
   { href: "/admin/equipe", label: "Équipe", icon: ShieldCheck, group: "Réglages", superOnly: true },
   { href: "/admin/securite", label: "Sécurité", icon: ShieldAlert, group: "Réglages", superOnly: true },
+  { href: "/admin/journal", label: "Journal", icon: ScrollText, group: "Réglages", superOnly: true },
 ];
 
 export function AdminNav({ name, isSuper, onLogout }: { name: string; isSuper: boolean; onLogout: () => Promise<void> }) {
