@@ -20,6 +20,7 @@ import { strictRateLimit } from "@/lib/security";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/types";
+import { cleanText } from "@/lib/validation";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INVALID: ActionResult = { ok: false, message: "Les informations du livre sont invalides." };
@@ -40,8 +41,8 @@ export async function prepareBookUploadAction(form: FormData) {
   if (!(await strictRateLimit("book-upload-admin", 10, 3600, userId))) return { ok: false as const, message: "Tu as atteint la limite de dépôts. Réessaie plus tard." };
 
   const sizeText = form.get("file_size");
-  const title = typeof form.get("title") === "string" ? (form.get("title") as string).trim() : "";
-  const description = typeof form.get("description") === "string" ? (form.get("description") as string).trim() : "";
+  const title = typeof form.get("title") === "string" ? cleanText(form.get("title") as string).trim() : "";
+  const description = typeof form.get("description") === "string" ? cleanText(form.get("description") as string).trim() : "";
   const size = typeof sizeText === "string" && /^\d+$/.test(sizeText) ? Number(sizeText) : 0;
   const fields: Record<string, string> = {};
   if (title.length < 2 || title.length > 140) fields.title = "Le titre doit contenir entre 2 et 140 caractères.";
@@ -100,8 +101,8 @@ export async function completeBookUploadAction(input: {
   if (!input || !UUID.test(input.bookId) || typeof input.title !== "string" || typeof input.description !== "string"
       || typeof input.fileSize !== "number" || typeof input.coverSize !== "number" || typeof input.isPublished !== "boolean") return INVALID;
 
-  const title = input.title.trim();
-  const description = input.description.trim();
+  const title = cleanText(input.title).trim();
+  const description = cleanText(input.description).trim();
   if (title.length < 2 || title.length > 140 || description.length > 1000
       || !Number.isSafeInteger(input.fileSize) || input.fileSize < 1 || input.fileSize > MAX_BOOK_SIZE
       || !Number.isSafeInteger(input.coverSize) || input.coverSize < 1 || input.coverSize > MAX_BOOK_COVER_SIZE) return INVALID;

@@ -23,9 +23,6 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Le lecteur de livres affiche le PDF dans un cadre de la même origine :
-      // cette route seule l'autorise (la dernière règle l'emporte sur la précédente).
-      { source: "/api/books/:id/file", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
       {
         source: "/sw.js",
         headers: [

@@ -156,7 +156,7 @@ export function CodeForm() {
       <TextField label="Session de formation" name="session_name" placeholder="Douala, session du 9 janvier 2027" maxLength={120} required error={state.fields?.session_name} />
       <div className="grid grid-cols-2 gap-3">
         <TextField label="Nombre de places" name="seats" type="number" inputMode="numeric" min={1} placeholder="50" required error={state.fields?.seats} />
-        <TextField label="Code (facultatif)" name="code" placeholder="T360-DLA-01" autoCapitalize="characters" maxLength={31} error={state.fields?.code} className="[&_input]:uppercase [&_input]:placeholder:normal-case" />
+        <TextField label="Code (facultatif)" name="code" placeholder="T360-DLA-7K3Q" autoCapitalize="characters" maxLength={31} error={state.fields?.code} className="[&_input]:uppercase [&_input]:placeholder:normal-case" />
       </div>
       <p className="-mt-1 text-[13px] text-muted">Sans code saisi, il est généré à partir du nom de la session.</p>
       <FormMessage state={state} />

@@ -113,8 +113,18 @@ export async function verifyTurnstile(token: FormDataEntryValue | null): Promise
 
 /** N'autorise que les redirections internes (« /chemin »), jamais vers un autre site. */
 export function safeNext(value: unknown, fallback = "/"): string {
-  if (typeof value !== "string") return fallback;
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || value.includes("\n")) return fallback;
+  if (typeof value !== "string" || value.length > 512) return fallback;
+  // Les navigateurs retirent tabulations et retours à la ligne d'une adresse :
+  // « /<tab>/site.com » deviendrait « //site.com », donc un autre site. On
+  // refuse tout caractère de contrôle, puis on vérifie l'adresse une fois résolue.
+  if (!value.startsWith("/") || value.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(value)) return fallback;
+  try {
+    const base = "https://interne.invalid";
+    const url = new URL(value, base);
+    if (url.origin !== base || url.pathname.startsWith("//")) return fallback;
+  } catch {
+    return fallback;
+  }
   return value;
 }
 

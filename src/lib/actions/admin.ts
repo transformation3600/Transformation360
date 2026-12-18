@@ -1,6 +1,6 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { sendAdminEmailRecoveryNotice, sendNudgeEmail, sendStaffInviteEmail } from "@/lib/brevo";
 import { requireAdmin, requireSuperAdmin } from "@/lib/dal";
@@ -14,24 +14,31 @@ import { createClient } from "@/lib/supabase/server";
 import { youtubeId } from "@/lib/youtube";
 import { clip, fetchYoutubeMeta } from "@/lib/youtube-meta";
 import type { ActionResult } from "@/lib/types";
-import { accessCodeSchema, broadcastSchema, emailSchema, fieldErrors, reminderSchema, whatsappSchema } from "@/lib/validation";
+import { accessCodeSchema, broadcastSchema, cleanText, emailSchema, fieldErrors, reminderSchema, whatsappSchema } from "@/lib/validation";
 
 // Toutes les actions commencent par requireAdmin() / requireSuperAdmin().
 // La clé de service n'est utilisée qu'après ce contrôle, et seulement quand
 // l'opération l'exige (compte d'authentification, envoi de messages).
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-const str = (form: FormData, k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
+// Tout champ de formulaire est débarrassé des caractères de contrôle et invisibles.
+const str = (form: FormData, k: string) => (typeof form.get(k) === "string" ? cleanText(form.get(k) as string) : "");
 const BAD: ActionResult = { ok: false, message: "Demande invalide." };
 
 // --- Codes d'accès -----------------------------------------------------------
+// Sans 0, O, 1, I ni L : le code se lit et se dicte sans confusion.
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const randomSuffix = () => Array.from({ length: 4 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+
 export async function createCodeAction(_: ActionResult, form: FormData): Promise<ActionResult> {
   const { userId } = await requireAdmin();
   const typed = str(form, "code").trim();
   const session = str(form, "session_name");
-  // Sans code saisi, on en propose un à partir du nom de la session : T360-DLA-01.
+  // Sans code saisi, on en propose un à partir du nom de la session, terminé par
+  // quatre caractères tirés au hasard : T360-DLA-7K3Q. Un code qui se suit
+  // (…-01, …-02) se devinerait, et n'importe qui pourrait prendre une place.
   const prefix = (session.normalize("NFD").replace(/[^A-Za-z]/g, "").slice(0, 3) || "SES").toUpperCase();
-  const candidates = typed ? [typed] : Array.from({ length: 30 }, (_, i) => `T360-${prefix}-${String(i + 1).padStart(2, "0")}`);
+  const candidates = typed ? [typed] : Array.from({ length: 5 }, () => `T360-${prefix}-${randomSuffix()}`);
 
   const supabase = await createClient();
   for (const code of candidates) {
@@ -173,8 +180,8 @@ export async function createStaffAction(_: ActionResult, form: FormData): Promis
   const fields: Record<string, string> = {};
   if (!email.success) fields.email = "Adresse mail invalide.";
   if (!whatsapp.success) fields.whatsapp = "Numéro WhatsApp invalide.";
-  if (!first || first.length > 60) fields.first_name = "Indique le prénom.";
-  if (!last || last.length > 60) fields.last_name = "Indique le nom.";
+  if (!first || first.length > 60 || /[\r\n\t]/.test(first)) fields.first_name = "Indique le prénom (60 caractères au plus).";
+  if (!last || last.length > 60 || /[\r\n\t]/.test(last)) fields.last_name = "Indique le nom (60 caractères au plus).";
   if (!email.success || !whatsapp.success || Object.keys(fields).length) return { ok: false, fields };
 
   const admin = createAdminClient();
@@ -284,8 +291,8 @@ export async function createTrainingAction(_: ActionResult, form: FormData): Pro
   const { userId } = await requireAdmin();
   const title = str(form, "title").trim();
   const description = str(form, "description").trim();
-  const urls = form.getAll("video_url").map((v) => (typeof v === "string" ? v : ""));
-  const titles = form.getAll("video_title").map((v) => (typeof v === "string" ? v.trim() : ""));
+  const urls = form.getAll("video_url").map((v) => (typeof v === "string" ? v.slice(0, 300) : ""));
+  const titles = form.getAll("video_title").map((v) => (typeof v === "string" ? cleanText(v).trim() : ""));
 
   const fields: Record<string, string> = {};
   if (title.length < 2 || title.length > 140) fields.title = "Donne un titre à la formation (140 caractères au plus).";

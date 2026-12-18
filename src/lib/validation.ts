@@ -1,12 +1,22 @@
 import { z } from "zod";
 import { LEVELS } from "@/lib/challenge";
-import { isIsoDate } from "@/lib/dates";
+import { isIsoDate, todayWAT } from "@/lib/dates";
 
 // Toute donnée venant du navigateur est validée ici avant de toucher la base.
 // (La base revalide de son côté : contraintes CHECK, RLS et fonctions.)
 
-const text = (max: number) => z.string().trim().max(max);
-const required = (max: number, message: string) => z.string().trim().min(1, message).max(max);
+/**
+ * Retire les caractères de contrôle et les marques invisibles (espace de largeur
+ * nulle, inversion du sens d'écriture) : ils n'ont rien à faire dans un champ et
+ * servent à maquiller un texte. Tabulations et retours à la ligne sont conservés.
+ */
+export const cleanText = (value: string) =>
+  value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
+
+const cleaned = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (typeof value === "string" ? cleanText(value) : value), schema);
+const tooLong = (max: number) => `${max} caractères au plus.`;
+const text = (max: number) => cleaned(z.string().trim().max(max, tooLong(max)));
+const required = (max: number, message: string, min = 1) => cleaned(z.string().trim().min(min, message).max(max, tooLong(max)));
 
 export const emailSchema = z
   .string()
@@ -17,7 +27,7 @@ export const emailSchema = z
 
 export const passwordSchema = z
   .string()
-  .min(6, "Le mot de passe doit contenir au moins 6 caractères.")
+  .min(8, "Le mot de passe doit contenir au moins 8 caractères.")
   .max(72, "Le mot de passe est trop long.");
 
 export const whatsappSchema = z
@@ -125,20 +135,22 @@ export const savingsSchema = z
 
 export const accessCodeSchema = z.object({
   code: codeSchema,
-  session_name: required(120, "Indique le nom de la session.").min(2),
-  seats: z.number("Indique le nombre de places.").int().min(1, "Au moins une place.").max(100000),
+  session_name: required(120, "Indique le nom de la session (2 caractères au moins).", 2),
+  seats: z.number("Indique le nombre de places.").int("Le nombre de places est un nombre entier.").min(1, "Au moins une place.").max(100000, "100 000 places au plus."),
 });
 
 export const reminderSchema = z
   .object({
     moment: z.enum(["morning", "evening", "sunday", "month_end", "once"]),
     send_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Heure invalide."),
-    once_date: z.union([z.literal(""), dateSchema]),
+    once_date: z.union([z.literal(""), dateSchema], "Date invalide."),
     channel: z.enum(["push", "whatsapp", "both"]),
     message: required(500, "Écris le message."),
     target_code_id: z.union([z.literal(""), z.uuid()]),
   })
-  .refine((v) => v.moment !== "once" || v.once_date !== "", { message: "Choisis la date d’envoi.", path: ["once_date"] });
+  .refine((v) => v.moment !== "once" || v.once_date !== "", { message: "Choisis la date d’envoi.", path: ["once_date"] })
+  // Un rappel ponctuel daté d'hier ne partirait jamais.
+  .refine((v) => v.moment !== "once" || v.once_date === "" || v.once_date >= todayWAT(), { message: "Choisis une date à partir d’aujourd’hui.", path: ["once_date"] });
 
 export const broadcastSchema = z.object({
   message: required(500, "Écris le message."),
