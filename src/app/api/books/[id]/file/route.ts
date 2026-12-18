@@ -20,13 +20,15 @@ function parseRange(value: string | null, size: number) {
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { userId } = await requireParticipant();
-  if (!(await strictRateLimit("book-read-ip", 120, 60))) {
+  // Le lecteur charge un livre par morceaux, et une salle de formation partage
+  // souvent la même connexion : la limite par adresse reste large.
+  if (!(await strictRateLimit("book-read-ip", 600, 60))) {
     return new NextResponse("Trop de requêtes de lecture. Réessaie dans une minute.", {
       status: 429,
       headers: { "Retry-After": "60", "Cache-Control": "no-store" },
     });
   }
-  if (!(await strictRateLimit("book-read-user", 60, 60, userId))) {
+  if (!(await strictRateLimit("book-read-user", 120, 60, userId))) {
     return new NextResponse("Trop de requêtes de lecture. Réessaie dans une minute.", {
       status: 429,
       headers: { "Retry-After": "60", "Cache-Control": "no-store" },
