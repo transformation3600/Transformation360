@@ -65,15 +65,15 @@ function ActionButton({
   );
 }
 
-export function AccountButtons({ id, name, suspended }: { id: string; name: string; suspended: boolean }) {
+export function AccountButtons({ id, name, suspended, compact }: { id: string; name: string; suspended: boolean; compact?: boolean }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <ActionButton block size="md" run={() => setStatusAction(id, suspended ? "active" : "suspended")}>
+    <div className={compact ? "flex flex-wrap gap-2 md:flex-nowrap md:justify-end" : "grid grid-cols-2 gap-2"}>
+      <ActionButton block={!compact} size={compact ? "sm" : "md"} run={() => setStatusAction(id, suspended ? "active" : "suspended")}>
         {suspended ? "Réactiver" : "Suspendre"}
       </ActionButton>
       <ActionButton
-        block
-        size="md"
+        block={!compact}
+        size={compact ? "sm" : "md"}
         variant="danger"
         run={() => deleteAccountAction(id)}
         confirm={{ title: `Supprimer le compte de ${name} ?`, text: "Le compte et toutes ses données (fiches, planifications, reporting, épargne) seront effacés définitivement. Cette action ne peut pas être annulée.", cta: "Supprimer" }}

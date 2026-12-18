@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { AccountButtons } from "@/components/admin/actions";
+import { AccountsTable } from "@/components/admin/accounts-table";
 import { AdminTitle } from "@/components/admin/title";
-import { Badge, Card, Empty } from "@/components/ui";
+import { Empty } from "@/components/ui";
 import { getParticipants } from "@/lib/admin-data";
 import { requireAdmin } from "@/lib/dal";
 import { dateOfTimestamp, formatMedium } from "@/lib/dates";
@@ -20,23 +20,20 @@ export default async function AccountsPage() {
       {people.length === 0 ? (
         <Empty title="Aucune inscription pour le moment.">Crée un code d’accès et remets-le pendant la formation.</Empty>
       ) : (
-        <div className="grid gap-3 stagger lg:grid-cols-2">
-          {people.map((p) => (
-            <Card key={p.id} tone="flat">
-              <div className="flex items-center gap-2.5">
-                <p className="truncate text-lg font-semibold tracking-tight text-navy">{p.first_name} {p.last_name}</p>
-                <Badge tone={p.status === "active" ? "ok" : "no"}>{p.status === "active" ? "Actif" : "Suspendu"}</Badge>
-              </div>
-              <dl className="mt-2 space-y-0.5 text-[13px] text-muted">
-                <dd>{[p.country, p.city, p.institution].filter(Boolean).join(" · ")}</dd>
-                <dd className="break-all">{p.email} · <span className="tnum">{p.whatsapp}</span></dd>
-                <dd>Code {p.code ?? "—"} · inscrit le {formatMedium(dateOfTimestamp(p.created_at))}</dd>
-              </dl>
-              <div className="mt-4">
-                <AccountButtons id={p.id} name={`${p.first_name} ${p.last_name}`} suspended={p.status === "suspended"} />
-              </div>
-            </Card>
-          ))}
+        <div className="animate-rise">
+          <AccountsTable
+            rows={people.map((p) => ({
+              id: p.id,
+              name: `${p.first_name} ${p.last_name}`,
+              email: p.email,
+              whatsapp: p.whatsapp,
+              place: [p.country, p.city].filter(Boolean).join(" · "),
+              institution: p.institution ?? null,
+              code: p.code ?? null,
+              joined: formatMedium(dateOfTimestamp(p.created_at)),
+              suspended: p.status === "suspended",
+            }))}
+          />
         </div>
       )}
     </>
