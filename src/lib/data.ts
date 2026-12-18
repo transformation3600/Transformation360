@@ -135,19 +135,24 @@ export async function getLeaderboard(): Promise<LeaderRow[]> {
   return (data ?? []) as LeaderRow[];
 }
 
-const TRAINING = "id, title, description, youtube_id, is_published, created_at";
+const TRAINING = "id, title, description, is_published, created_at, videos:training_videos(id, title, youtube_id, position)";
+
+const withOrderedVideos = (training: Training): Training => ({
+  ...training,
+  videos: [...(training.videos ?? [])].sort((a, b) => a.position - b.position),
+});
 
 /** Formations vidéo. La RLS ne montre au participant que celles qui sont publiées. */
 export async function getTrainings(): Promise<Training[]> {
   const supabase = await createClient();
   const { data } = await supabase.from("trainings").select(TRAINING).order("created_at", { ascending: false });
-  return (data ?? []) as Training[];
+  return ((data ?? []) as Training[]).map(withOrderedVideos);
 }
 
 export async function getTraining(id: string): Promise<Training | null> {
   const supabase = await createClient();
   const { data } = await supabase.from("trainings").select(TRAINING).eq("id", id).maybeSingle<Training>();
-  return data ?? null;
+  return data ? withOrderedVideos(data) : null;
 }
 
 /** Bibliothèque publiée pour les participants ; l'accès est filtré par RLS. */

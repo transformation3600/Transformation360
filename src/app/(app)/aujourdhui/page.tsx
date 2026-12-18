@@ -209,7 +209,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/aujourdhui
       </Section>
 
       {trainings.length > 0 && (
-        <Section title="Formations" href="/formations" total={`${trainings.length} vidéo${trainings.length > 1 ? "s" : ""}`} className="animate-rise">
+        <Section title="Formations" href="/formations" total={`${trainings.length} formation${trainings.length > 1 ? "s" : ""}`} className="animate-rise">
           <Link href={`/formations/${trainings[0].id}`} className="flex items-center gap-4 rounded-[22px] bg-surface p-4 ring-1 ring-inset ring-line/80 transition-colors hover:bg-paper/60">
             <span className="grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white">
               <GraduationCap className="size-6" strokeWidth={1.8} aria-hidden="true" />

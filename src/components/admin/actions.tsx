@@ -3,18 +3,17 @@
 import { Check, Copy } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { Select, Switch, TextArea } from "@/components/admin/fields";
+import { Select, TextArea } from "@/components/admin/fields";
 import { EMPTY, FormMessage, Spinner, Submit, TextField } from "@/components/form";
 import { Button, buttonClass } from "@/components/ui";
 import {
-  broadcastAction, createCodeAction, createReminderAction, createStaffAction, createTrainingAction, deleteAccountAction, fetchTrainingMetaAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
+  broadcastAction, createCodeAction, createReminderAction, createStaffAction, deleteAccountAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
   nudgeAction, removeStaffAction, setStatusAction, toggleCodeAction, toggleReminderAction, toggleTrainingAction,
 } from "@/lib/actions/admin";
 import type { ActionResult } from "@/lib/types";
-import { youtubeId, youtubeThumb } from "@/lib/youtube";
 
 /** Bouton qui lance une action serveur, avec confirmation facultative pour les gestes irréversibles. */
-function ActionButton({
+export function ActionButton({
   run, children, variant = "soft", size = "sm", confirm, done, block,
 }: {
   run: () => Promise<ActionResult>;
@@ -258,75 +257,6 @@ export function ShareMessage({ text }: { text: string }) {
         {copied ? "Copié" : "Copier le message"}
       </Button>
     </div>
-  );
-}
-
-export function TrainingForm() {
-  const [state, action] = useActionState(createTrainingAction, EMPTY);
-  const f = state.fields;
-  return (
-    <form action={action} className="space-y-4" noValidate>
-      <TrainingFields key={state.ok ? state.message : "form"} errors={f} />
-      <Switch name="draft" label="Garder en brouillon" description="Les participants ne la verront qu’une fois publiée." />
-      <FormMessage state={state} />
-      <Submit>Ajouter la formation</Submit>
-    </form>
-  );
-}
-
-/**
- * Lien, titre et description. Dès qu'un lien YouTube valide est collé, le titre
- * et la description sont lus sur YouTube et préremplis ; un champ que l'admin a
- * déjà modifié à la main n'est jamais écrasé.
- */
-function TrainingFields({ errors }: { errors?: Record<string, string> }) {
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const edited = useRef({ title: false, description: false });
-  const lastVideo = useRef<string | null>(null);
-  const video = youtubeId(url);
-
-  async function lookup(url: string) {
-    const video = youtubeId(url);
-    if (!video || video === lastVideo.current) return;
-    lastVideo.current = video;
-    setLoading(true);
-    setNote(null);
-    try {
-      const result = await fetchTrainingMetaAction(url);
-      if (lastVideo.current !== video) return;
-      if (!result.ok) {
-        setNote({ ok: false, text: result.message });
-        return;
-      }
-      if (!edited.current.title) setTitle(result.title);
-      if (!edited.current.description) setDescription(result.description);
-      setNote({ ok: true, text: result.description ? "Titre et description récupérés depuis YouTube. Tu peux les modifier." : "Titre récupéré depuis YouTube. Cette vidéo n’a pas de description." });
-    } catch {
-      if (lastVideo.current === video) setNote({ ok: false, text: "Impossible de joindre YouTube. Saisis le titre à la main." });
-    } finally {
-      if (lastVideo.current === video) setLoading(false);
-    }
-  }
-
-  return (
-    <>
-      <TextField label="Lien de la vidéo YouTube" name="url" type="url" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" autoComplete="off" required error={errors?.url} hint="Colle le lien : le titre et la description se remplissent tout seuls." value={url} onChange={(event) => { setUrl(event.target.value); void lookup(event.target.value); }} />
-      {video && (
-        <div className="flex items-center gap-3 rounded-control border border-line bg-surface p-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element -- miniature servie par YouTube */}
-          <img src={youtubeThumb(video)} alt="" width={112} height={63} className="aspect-video w-28 shrink-0 rounded-lg bg-paper object-cover" />
-          <p aria-live="polite" className={`flex min-w-0 items-center gap-2 text-[13px] leading-snug ${note && !note.ok ? "text-no" : "text-muted"}`}>
-            {loading ? <><Spinner className="shrink-0" /> Lecture de la vidéo sur YouTube…</> : note?.text ?? "Vidéo reconnue."}
-          </p>
-        </div>
-      )}
-      <TextField label="Titre de la formation" name="title" maxLength={140} required error={errors?.title} value={title} onChange={(event) => { edited.current.title = event.target.value !== ""; setTitle(event.target.value); }} />
-      <TextArea label="Description" name="description" rows={5} maxLength={600} placeholder="Facultatif : ce que le participant va apprendre." error={errors?.description} value={description} onChange={(event) => { edited.current.description = event.target.value !== ""; setDescription(event.target.value); }} />
-    </>
   );
 }
 

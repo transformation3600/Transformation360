@@ -108,13 +108,21 @@ export type ActionResult = {
   requiresTurnstile?: boolean;
 };
 
+export type TrainingVideo = {
+  id: string;
+  title: string;
+  youtube_id: string;
+  position: number;
+};
+
+/** Une formation : un parcours fait d'une ou plusieurs vidéos, dans l'ordre. */
 export type Training = {
   id: string;
   title: string;
   description: string | null;
-  youtube_id: string;
   is_published: boolean;
   created_at: string;
+  videos: TrainingVideo[];
 };
 
 export type Book = {

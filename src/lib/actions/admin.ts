@@ -270,24 +270,125 @@ export async function recoverStaffEmailAction(_: ActionResult, form: FormData): 
 }
 
 // --- Formations vidéo --------------------------------------------------------
+const MAX_VIDEOS = 50;
+const VIDEO_LINK = "Colle le lien d’une vidéo YouTube (youtube.com ou youtu.be).";
+const VIDEO_TITLE = "Donne un titre à la vidéo (140 caractères au plus).";
+
+function refreshTrainings() {
+  revalidatePath("/admin/formations");
+  revalidatePath("/formations", "layout");
+  revalidatePath("/aujourdhui");
+}
+
 export async function createTrainingAction(_: ActionResult, form: FormData): Promise<ActionResult> {
   const { userId } = await requireAdmin();
   const title = str(form, "title").trim();
   const description = str(form, "description").trim();
-  const video = youtubeId(str(form, "url"));
+  const urls = form.getAll("video_url").map((v) => (typeof v === "string" ? v : ""));
+  const titles = form.getAll("video_title").map((v) => (typeof v === "string" ? v.trim() : ""));
 
   const fields: Record<string, string> = {};
   if (title.length < 2 || title.length > 140) fields.title = "Donne un titre à la formation (140 caractères au plus).";
-  if (!video) fields.url = "Colle le lien d’une vidéo YouTube (youtube.com ou youtu.be).";
   if (description.length > 600) fields.description = "La description fait 600 caractères au plus.";
+  if (urls.length === 0 || urls.length !== titles.length) fields.videos = "Ajoute au moins une vidéo.";
+  if (urls.length > MAX_VIDEOS) fields.videos = `Une formation contient ${MAX_VIDEOS} vidéos au plus.`;
+
+  const seen = new Set<string>();
+  const videos = urls.slice(0, MAX_VIDEOS).map((url, index) => {
+    const id = youtubeId(url);
+    if (!id) fields[`video_url_${index}`] = VIDEO_LINK;
+    else if (seen.has(id)) fields[`video_url_${index}`] = "Cette vidéo est déjà dans la formation.";
+    else seen.add(id);
+    const videoTitle = titles[index] ?? "";
+    if (videoTitle.length < 2 || videoTitle.length > 140) fields[`video_title_${index}`] = VIDEO_TITLE;
+    return { position: index + 1, title: videoTitle, youtube_id: id ?? "" };
+  });
   if (Object.keys(fields).length) return { ok: false, fields };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("trainings").insert({ title, description: description || null, youtube_id: video, is_published: form.get("draft") !== "on", created_by: userId });
+  const { data: training, error } = await supabase.from("trainings")
+    .insert({ title, description: description || null, is_published: form.get("draft") !== "on", created_by: userId })
+    .select("id")
+    .single();
+  if (error || !training) return { ok: false, message: error ? dbMessage(error) : GENERIC_ERROR };
+
+  const { error: videoError } = await supabase.from("training_videos").insert(videos.map((video) => ({ ...video, training_id: training.id })));
+  if (videoError) {
+    // Pas de formation vide : on retire celle qu'on vient de créer.
+    await supabase.from("trainings").delete().eq("id", training.id);
+    return { ok: false, message: dbMessage(videoError) };
+  }
+  refreshTrainings();
+  return { ok: true, message: videos.length > 1 ? `Formation ajoutée avec ${videos.length} vidéos.` : "Formation ajoutée." };
+}
+
+export async function addTrainingVideoAction(_: ActionResult, form: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const trainingId = str(form, "training_id");
+  if (!isUuid(trainingId)) return BAD;
+  const title = str(form, "video_title").trim();
+  const video = youtubeId(str(form, "video_url"));
+
+  const fields: Record<string, string> = {};
+  if (!video) fields.video_url = VIDEO_LINK;
+  if (title.length < 2 || title.length > 140) fields.video_title = VIDEO_TITLE;
+  if (Object.keys(fields).length) return { ok: false, fields };
+
+  const supabase = await createClient();
+  const { data: existing, error: readError } = await supabase.from("training_videos").select("youtube_id, position").eq("training_id", trainingId);
+  if (readError) return { ok: false, message: dbMessage(readError) };
+  if (existing.some((row) => row.youtube_id === video)) return { ok: false, fields: { video_url: "Cette vidéo est déjà dans la formation." } };
+  if (existing.length >= MAX_VIDEOS) return { ok: false, message: `Une formation contient ${MAX_VIDEOS} vidéos au plus.` };
+
+  const position = existing.reduce((max, row) => Math.max(max, row.position), 0) + 1;
+  const { error } = await supabase.from("training_videos").insert({ training_id: trainingId, position, title, youtube_id: video });
   if (error) return { ok: false, message: dbMessage(error) };
-  revalidatePath("/admin/formations");
-  revalidatePath("/formations");
-  return { ok: true, message: "Formation ajoutée." };
+  refreshTrainings();
+  return { ok: true, message: "Vidéo ajoutée à la formation." };
+}
+
+export async function moveTrainingVideoAction(id: string, direction: "up" | "down"): Promise<ActionResult> {
+  await requireAdmin();
+  if (!isUuid(id) || (direction !== "up" && direction !== "down")) return BAD;
+  const supabase = await createClient();
+  const { data: video } = await supabase.from("training_videos").select("training_id").eq("id", id).maybeSingle();
+  if (!video) return BAD;
+  const { data: rows, error } = await supabase.from("training_videos")
+    .select("id, position")
+    .eq("training_id", video.training_id)
+    .order("position")
+    .order("created_at");
+  if (error) return { ok: false, message: dbMessage(error) };
+
+  const order = rows.map((row) => row.id);
+  const from = order.indexOf(id);
+  const to = direction === "up" ? from - 1 : from + 1;
+  if (from < 0 || to < 0 || to >= order.length) return { ok: true };
+  [order[from], order[to]] = [order[to], order[from]];
+
+  // On renumérote 1, 2, 3… et on n'écrit que les lignes qui changent.
+  for (const [index, rowId] of order.entries()) {
+    if (rows.find((row) => row.id === rowId)?.position === index + 1) continue;
+    const { error: moveError } = await supabase.from("training_videos").update({ position: index + 1 }).eq("id", rowId);
+    if (moveError) return { ok: false, message: dbMessage(moveError) };
+  }
+  refreshTrainings();
+  return { ok: true };
+}
+
+export async function deleteTrainingVideoAction(id: string): Promise<ActionResult> {
+  await requireAdmin();
+  if (!isUuid(id)) return BAD;
+  const supabase = await createClient();
+  const { data: video } = await supabase.from("training_videos").select("training_id").eq("id", id).maybeSingle();
+  if (!video) return BAD;
+  const { count, error: countError } = await supabase.from("training_videos").select("id", { count: "exact", head: true }).eq("training_id", video.training_id);
+  if (countError) return { ok: false, message: dbMessage(countError) };
+  if ((count ?? 0) <= 1) return { ok: false, message: "Une formation garde au moins une vidéo. Supprime plutôt la formation." };
+  const { error } = await supabase.from("training_videos").delete().eq("id", id);
+  if (error) return { ok: false, message: dbMessage(error) };
+  refreshTrainings();
+  return { ok: true };
 }
 
 /** Titre et description lus sur YouTube, pour préremplir le formulaire d'ajout. */
@@ -306,8 +407,7 @@ export async function toggleTrainingAction(id: string, published: boolean): Prom
   const supabase = await createClient();
   const { error } = await supabase.from("trainings").update({ is_published: published }).eq("id", id);
   if (error) return { ok: false, message: dbMessage(error) };
-  revalidatePath("/admin/formations");
-  revalidatePath("/formations");
+  refreshTrainings();
   return { ok: true };
 }
 
@@ -317,8 +417,7 @@ export async function deleteTrainingAction(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from("trainings").delete().eq("id", id);
   if (error) return { ok: false, message: dbMessage(error) };
-  revalidatePath("/admin/formations");
-  revalidatePath("/formations");
+  refreshTrainings();
   return { ok: true };
 }
 
