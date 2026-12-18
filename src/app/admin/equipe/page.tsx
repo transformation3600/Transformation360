@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { RemoveStaffButton, StaffEmailRecoveryForm, StaffForm } from "@/components/admin/actions";
 import { AdminTitle } from "@/components/admin/title";
 import { Badge, Card, CardTitle } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/dal";
-import { dateOfTimestamp, formatMedium } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Équipe" };
@@ -13,10 +11,7 @@ export default async function TeamPage() {
   // Réservé au super-administrateur : un administrateur est renvoyé au tableau de bord.
   const me = await requireSuperAdmin();
   const supabase = await createClient();
-  const [{ data: staff }, { data: audit }] = await Promise.all([
-    supabase.from("profiles").select("id, first_name, last_name, email, role, created_at").in("role", ["admin", "super_admin"]).order("created_at"),
-    supabase.from("audit_logs").select("id, action, target, created_at").order("created_at", { ascending: false }).limit(15),
-  ]);
+  const { data: staff } = await supabase.from("profiles").select("id, first_name, last_name, email, role, created_at").in("role", ["admin", "super_admin"]).order("created_at");
 
   return (
     <>
@@ -44,21 +39,6 @@ export default async function TeamPage() {
                 </li>
               ))}
             </ul>
-          </Card>
-          <Card tone="flat">
-            <CardTitle action={<Link href="/admin/journal" className="text-[13px] font-semibold text-brand underline-offset-4 hover:underline">Tout le journal</Link>}>Dernières actions sensibles</CardTitle>
-            {(audit ?? []).length === 0 ? (
-              <p className="text-sm text-muted">Aucune action enregistrée.</p>
-            ) : (
-              <ul className="space-y-2 text-[13px]">
-                {(audit ?? []).map((a) => (
-                  <li key={a.id} className="flex justify-between gap-3">
-                    <span className="font-mono text-ink/80">{a.action}</span>
-                    <span className="shrink-0 text-muted">{formatMedium(dateOfTimestamp(a.created_at))}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
           </Card>
         </div>
         <Card>
