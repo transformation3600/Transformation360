@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { isMailConfigured, sendMonthlyReportEmail } from "@/lib/brevo";
 import { requireParticipant } from "@/lib/dal";
 import { buildMonthlyReport, isReportMonth, renderReportPdf, reportFileName } from "@/lib/report";
-import { rateLimit } from "@/lib/security";
+import { rateLimit, strictRateLimit } from "@/lib/security";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult, SheetPayload } from "@/lib/types";
@@ -199,16 +199,43 @@ export async function updateProfileAction(_: ActionResult, form: FormData): Prom
   return { ok: true, message: "Profil enregistré." };
 }
 
+/**
+ * Changer son mot de passe demande une preuve : un code à six chiffres envoyé à
+ * l'adresse du compte. Une session ouverte sur un téléphone laissé déverrouillé
+ * ne suffit donc pas. Les comptes créés avec Google passent par le même chemin.
+ */
+export async function requestPasswordCodeAction(): Promise<ActionResult> {
+  const { userId, email } = await requireParticipant();
+  if (!email) return { ok: false, message: GENERIC_ERROR };
+  if (!(await rateLimit("password-code", 3, 3600, userId))) return { ok: false, message: "Tu as déjà demandé plusieurs codes. Réessaie dans une heure." };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  if (error) {
+    console.error("Could not send the password change code.", { status: error.status, code: error.code });
+    return { ok: false, message: "Le code n’a pas pu être envoyé. Réessaie dans un instant." };
+  }
+  return { ok: true, message: email };
+}
+
 export async function changePasswordAction(_: ActionResult, form: FormData): Promise<ActionResult> {
-  await requireParticipant();
+  const { userId, email } = await requireParticipant();
+  const token = String(form.get("token") ?? "").replace(/\D/g, "");
+  if (token.length !== 6) return { ok: false, fields: { token: "Le code contient six chiffres." } };
   const p = passwordSchema.safeParse(form.get("password"));
   if (!p.success) return { ok: false, fields: { password: p.error.issues[0].message } };
   if (form.get("password") !== form.get("confirm")) return { ok: false, fields: { confirm: "Les deux mots de passe ne correspondent pas." } };
+
+  // Six chiffres = un million de possibilités : on plafonne les essais.
+  if (!(await strictRateLimit("password-code-verify", 6, 3600, userId))) return { ok: false, message: "Trop d’essais. Demande un nouveau code dans une heure." };
+
   const supabase = await createClient();
+  const { data, error: codeError } = await supabase.auth.verifyOtp({ email, token, type: "recovery" });
+  if (codeError || data.user?.id !== userId) return { ok: false, fields: { token: "Ce code est incorrect ou a expiré. Demande un nouveau code." } };
+
   const { error } = await supabase.auth.updateUser({ password: p.data });
-  if (error) return { ok: false, message: "Ce mot de passe n’est pas accepté. Choisis-en un autre." };
+  if (error) return { ok: false, fields: { password: "Ce mot de passe n’est pas accepté. Choisis-en un autre." } };
   await supabase.auth.signOut({ scope: "others" });
-  return { ok: true, message: "Mot de passe modifié." };
+  return { ok: true, message: "Mot de passe modifié. Les autres appareils ont été déconnectés." };
 }
 
 // --- Notifications -----------------------------------------------------------

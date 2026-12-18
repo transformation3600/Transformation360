@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useRef } from "react";
-import { EMPTY, FormMessage, Submit, TextField } from "@/components/form";
-import { Button, Card, CardTitle } from "@/components/ui";
+import { useActionState, useRef, useState, useTransition } from "react";
+import { EMPTY, FormMessage, Spinner, Submit, TextField } from "@/components/form";
+import { Button, Card, CardTitle, Notice } from "@/components/ui";
 import { deleteMyAccountAction } from "@/lib/actions/auth";
-import { changePasswordAction, updateProfileAction } from "@/lib/actions/participant";
+import { changePasswordAction, requestPasswordCodeAction, updateProfileAction } from "@/lib/actions/participant";
 import { COUNTRIES } from "@/lib/countries";
 import type { Profile } from "@/lib/types";
 
@@ -60,16 +60,71 @@ export function ProfileForm({ profile }: { profile: Profile }) {
   );
 }
 
+/**
+ * Changement de mot de passe en deux temps : on demande un code envoyé par mail,
+ * puis on le saisit avec le nouveau mot de passe.
+ */
 export function PasswordForm() {
   const [state, action] = useActionState(changePasswordAction, EMPTY);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const send = () =>
+    start(async () => {
+      setNote(null);
+      try {
+        const result = await requestPasswordCodeAction();
+        if (result.ok) setSentTo(result.message ?? "");
+        else setNote(result.message ?? "Le code n’a pas pu être envoyé.");
+      } catch {
+        setNote("Pas de connexion. Réessaie.");
+      }
+    });
+
+  if (state.ok) {
+    return (
+      <Card className="space-y-4">
+        <CardTitle className="!mb-0">Mon mot de passe</CardTitle>
+        <FormMessage state={state} />
+      </Card>
+    );
+  }
+
+  if (sentTo === null) {
+    return (
+      <Card className="space-y-4">
+        <CardTitle className="!mb-0">Mon mot de passe</CardTitle>
+        <p className="text-sm leading-relaxed text-muted">Pour changer ton mot de passe, on t’envoie d’abord un code à six chiffres par mail. C’est la preuve que la demande vient bien de toi.</p>
+        {note && <Notice tone="no">{note}</Notice>}
+        <Button type="button" variant="soft" size="md" block disabled={pending} onClick={send}>
+          {pending && <Spinner />}
+          Recevoir un code par mail
+        </Button>
+      </Card>
+    );
+  }
+
   return (
     <form action={action} noValidate>
       <Card className="space-y-4">
         <CardTitle className="!mb-0">Mon mot de passe</CardTitle>
-        <TextField label="Nouveau mot de passe" name="password" type="password" autoComplete="new-password" minLength={6} required error={state.fields?.password} hint="Au moins six caractères." />
+        <Notice>
+          Un code à six chiffres vient d’être envoyé à <strong className="font-semibold">{sentTo}</strong>. Il reste valable une heure.
+        </Notice>
+        <TextField
+          label="Code reçu par mail" name="token" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} required
+          error={state.fields?.token}
+          className="[&_input]:text-center [&_input]:text-2xl [&_input]:font-semibold [&_input]:tracking-[0.4em]"
+        />
+        <TextField label="Nouveau mot de passe" name="password" type="password" autoComplete="new-password" minLength={8} required error={state.fields?.password} hint="Au moins huit caractères." />
         <TextField label="Confirme le mot de passe" name="confirm" type="password" autoComplete="new-password" required error={state.fields?.confirm} />
+        {note && <Notice tone="no">{note}</Notice>}
         <FormMessage state={state} />
         <Submit variant="soft" size="md">Changer mon mot de passe</Submit>
+        <button type="button" disabled={pending} onClick={send} className="mx-auto block text-sm font-medium text-brand underline-offset-4 hover:underline disabled:opacity-50">
+          Je n’ai rien reçu, renvoyer un code
+        </button>
       </Card>
     </form>
   );
