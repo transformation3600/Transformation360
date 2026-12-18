@@ -12,6 +12,7 @@ import { rateLimit, strictRateLimit } from "@/lib/security";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { youtubeId } from "@/lib/youtube";
+import { clip, fetchYoutubeMeta } from "@/lib/youtube-meta";
 import type { ActionResult } from "@/lib/types";
 import { accessCodeSchema, broadcastSchema, emailSchema, fieldErrors, reminderSchema, whatsappSchema } from "@/lib/validation";
 
@@ -287,6 +288,16 @@ export async function createTrainingAction(_: ActionResult, form: FormData): Pro
   revalidatePath("/admin/formations");
   revalidatePath("/formations");
   return { ok: true, message: "Formation ajoutée." };
+}
+
+/** Titre et description lus sur YouTube, pour préremplir le formulaire d'ajout. */
+export async function fetchTrainingMetaAction(url: string): Promise<{ ok: true; title: string; description: string } | { ok: false; message: string }> {
+  await requireAdmin();
+  const video = typeof url === "string" && url.length <= 300 ? youtubeId(url) : null;
+  if (!video) return { ok: false, message: "Colle le lien d’une vidéo YouTube (youtube.com ou youtu.be)." };
+  const meta = await fetchYoutubeMeta(video);
+  if (!meta) return { ok: false, message: "Impossible de lire cette vidéo sur YouTube. Vérifie le lien ou saisis le titre à la main." };
+  return { ok: true, title: clip(meta.title, 140), description: clip(meta.description, 600) };
 }
 
 export async function toggleTrainingAction(id: string, published: boolean): Promise<ActionResult> {
