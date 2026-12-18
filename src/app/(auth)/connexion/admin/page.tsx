@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { AdminMagicLinkForm } from "@/components/auth/admin-magic-link";
 import { Notice } from "@/components/ui";
+import { env } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Connexion administrateur", robots: { index: false } };
 
@@ -34,9 +34,10 @@ export default async function AdminMagicLinkPage({
       </div>
       <p className="mt-8 text-center text-sm text-muted">
         Participant ?{" "}
-        <Link href="/connexion" className="font-semibold text-brand underline-offset-4 hover:underline">
+        {/* Lien complet vers le site public : l'espace participant vit sur un autre domaine. */}
+        <a href={`${env.siteUrl}/connexion`} className="font-semibold text-brand underline-offset-4 hover:underline">
           Connexion classique
-        </Link>
+        </a>
       </p>
     </>
   );
