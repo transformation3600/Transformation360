@@ -2,12 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { sendWelcomeEmail } from "@/lib/brevo";
+import { isMailConfigured, sendSignupCodeEmail, sendWelcomeEmail } from "@/lib/brevo";
 import { getViewer, homeFor, isStaff, requireParticipant } from "@/lib/dal";
 import { revokeAdminMagicSessions } from "@/lib/admin-auth";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
-import { botCheck, clientIp, rateLimit, safeNext, verifyTurnstile } from "@/lib/security";
+import { botCheck, clientIp, rateLimit, safeNext, strictRateLimit, verifyTurnstile } from "@/lib/security";
 import { fingerprint } from "@/lib/ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -24,8 +24,13 @@ const pick = (form: FormData, keys: string[]) =>
 const IDENTITY = ["code", "first_name", "last_name", "whatsapp", "country", "city", "institution"];
 
 // ---------------------------------------------------------------------------
-// Inscription par adresse mail + code d'accès
+// Inscription par adresse mail + code d'accès, en deux étapes :
+//   1. registerAction vérifie le formulaire et envoie un code à l'adresse saisie ;
+//   2. confirmRegistrationAction vérifie ce code, puis crée le profil et prend la place.
+// Personne ne peut donc ouvrir un compte avec l'adresse de quelqu'un d'autre.
 // ---------------------------------------------------------------------------
+const CODE_NOT_SENT = "Le code de vérification n’a pas pu être envoyé. Vérifie l’adresse mail et réessaie dans un instant.";
+
 export async function registerAction(_: ActionResult, form: FormData): Promise<ActionResult> {
   if (!isSupabaseConfigured()) return { ok: false, message: NOT_READY };
   const blocked = await botCheck(form, "register");
@@ -36,37 +41,79 @@ export async function registerAction(_: ActionResult, form: FormData): Promise<A
   const parsed = registerSchema.safeParse(pick(form, [...IDENTITY, "email", "password"]));
   if (!parsed.success) return { ok: false, fields: fieldErrors(parsed.error) };
   const v = parsed.data;
+  if (!isMailConfigured()) {
+    console.error("Registration is unavailable: the verification code cannot be sent because Brevo is not configured.");
+    return { ok: false, message: "L’inscription est momentanément indisponible. Réessaie plus tard." };
+  }
   const admin = createAdminClient();
 
-  // 1. Le code d'abord : un mauvais code ne crée jamais de compte.
+  // 1. Le code d'accès d'abord : un mauvais code n'envoie jamais de mail.
   const { data: codeState, error: codeError } = await admin.rpc("check_access_code", { p_code: v.code });
   if (codeError) return { ok: false, message: GENERIC_ERROR };
   if (codeState !== "OK") return { ok: false, fields: { code: dbMessage({ message: String(codeState) }) } };
 
-  // 2. Le compte d'authentification (mot de passe haché par Supabase, jamais stocké chez nous).
-  const create = () =>
-    admin.auth.admin.createUser({ email: v.email, password: v.password, email_confirm: true });
-  let { data: created, error: createError } = await create();
-
-  if (createError) {
-    const { data: found } = await admin.rpc("find_auth_user", { p_email: v.email });
-    const existing = Array.isArray(found) ? found[0] : null;
-    if (existing?.has_profile) {
-      return { ok: false, fields: { email: "Un compte existe déjà avec cette adresse mail. Connecte-toi." } };
-    }
-    if (existing && existing.confirmed) {
-      return { ok: false, fields: { email: "Cette adresse est déjà reliée à une connexion Google. Clique sur « Continuer avec Google » pour activer ton compte." } };
-    }
-    if (existing && !existing.confirmed) {
-      // Compte fantôme jamais confirmé ni activé : on le remplace.
-      await admin.auth.admin.deleteUser(existing.id);
-      ({ data: created, error: createError } = await create());
-    }
-    if (createError || !created?.user) return { ok: false, message: GENERIC_ERROR };
+  // 2. L'adresse est-elle déjà prise ?
+  const { data: found, error: findError } = await admin.rpc("find_auth_user", { p_email: v.email });
+  if (findError) return { ok: false, message: GENERIC_ERROR };
+  const existing = Array.isArray(found) ? found[0] : null;
+  if (existing?.has_profile) {
+    return { ok: false, fields: { email: "Un compte existe déjà avec cette adresse mail. Connecte-toi." } };
   }
-  const userId = created!.user!.id;
+  if (existing?.confirmed) {
+    return { ok: false, fields: { email: "Cette adresse est déjà reliée à une connexion Google. Clique sur « Continuer avec Google » pour activer ton compte." } };
+  }
+  // Pas plus de quelques codes par heure vers une même adresse.
+  if (!(await rateLimit("register-code-email", 4, 3600, v.email))) return { ok: false, message: TOO_MANY };
+  // Tentative précédente jamais confirmée : on repart d'un compte neuf.
+  if (existing) await admin.auth.admin.deleteUser(existing.id);
 
-  // 3. Le profil + la place, dans une seule transaction verrouillée.
+  // 3. Compte d'authentification non confirmé (mot de passe haché par Supabase,
+  //    jamais stocké chez nous) et son code de vérification.
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "signup", email: v.email, password: v.password });
+  const otp = link?.properties?.email_otp;
+  if (linkError || !link?.user || !otp) {
+    console.error("Could not prepare the registration verification code.", linkError ? { status: linkError.status, code: linkError.code } : "no code returned");
+    return { ok: false, message: GENERIC_ERROR };
+  }
+
+  if (!(await sendSignupCodeEmail(v.email, v.first_name, otp))) {
+    await admin.auth.admin.deleteUser(link.user.id);
+    return { ok: false, message: CODE_NOT_SENT };
+  }
+
+  // Le mot de passe ne repart pas vers le navigateur : le code suffira à ouvrir la session.
+  return {
+    ok: true,
+    needsCode: true,
+    values: {
+      email: v.email, code: v.code, first_name: v.first_name, last_name: v.last_name,
+      whatsapp: v.whatsapp, country: v.country, city: v.city, institution: v.institution,
+    },
+  };
+}
+
+export async function confirmRegistrationAction(_: ActionResult, form: FormData): Promise<ActionResult> {
+  if (!isSupabaseConfigured()) return { ok: false, message: NOT_READY };
+  const blocked = await botCheck(form, "register-verify");
+  if (blocked) return { ok: false, message: blocked };
+  if (!(await rateLimit("register-verify", 15, 3600))) return { ok: false, message: TOO_MANY };
+
+  const parsed = activationSchema.extend({ email: emailSchema }).safeParse(pick(form, [...IDENTITY, "email"]));
+  if (!parsed.success) return { ok: false, message: "Ces informations ne sont plus valides. Recommence l’inscription." };
+  const v = parsed.data;
+  const token = String(form.get("token") ?? "").replace(/\D/g, "");
+  if (token.length < 6 || token.length > 10) return { ok: false, fields: { token: "Saisis le code reçu par mail." } };
+
+  // Un code à six chiffres se devine en un million d'essais : on les plafonne par adresse.
+  if (!(await strictRateLimit("register-verify-email", 6, 3600, v.email))) return { ok: false, message: TOO_MANY };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email: v.email, token, type: "signup" });
+  if (error || !data.user) return { ok: false, fields: { token: "Ce code est incorrect ou a expiré. Recommence pour en recevoir un nouveau." } };
+  const userId = data.user.id;
+
+  // Le profil + la place, dans une seule transaction verrouillée.
+  const admin = createAdminClient();
   const { error: registerError } = await admin.rpc("register_participant", {
     p_user_id: userId,
     p_email: v.email,
@@ -79,16 +126,15 @@ export async function registerAction(_: ActionResult, form: FormData): Promise<A
     p_institution: v.institution,
   });
   if (registerError) {
-    await admin.auth.admin.deleteUser(userId); // rien ne reste si la dernière place vient de partir
-    const message = dbMessage(registerError);
-    return registerError.message.includes("CODE_") ? { ok: false, fields: { code: message } } : { ok: false, message };
+    // Rien ne reste si la dernière place vient de partir.
+    await supabase.auth.signOut({ scope: "local" });
+    await admin.auth.admin.deleteUser(userId);
+    return { ok: false, message: `${dbMessage(registerError)} Recommence l’inscription.` };
   }
+  const { error: verifiedError } = await admin.from("profiles").update({ email_verified: true }).eq("id", userId);
+  if (verifiedError) console.error("Could not mark the email as verified after registration.", verifiedError);
 
-  // 4. Connexion immédiate : le participant arrive sur son écran d'accueil.
-  const supabase = await createClient();
-  const { error: signInError } = await supabase.auth.signInWithPassword({ email: v.email, password: v.password });
   after(() => sendWelcomeEmail(v.email, v.first_name));
-  if (signInError) redirect("/connexion?compte=cree");
   redirect("/bienvenue");
 }
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { activateAction, loginAction, registerAction, requestResetAction, resetPasswordAction } from "@/lib/actions/auth";
+import { activateAction, confirmRegistrationAction, loginAction, registerAction, requestResetAction, resetPasswordAction } from "@/lib/actions/auth";
 import { COUNTRIES } from "@/lib/countries";
 import { EMPTY, FormMessage, Honeypot, Submit, TextField } from "@/components/form";
 import { Turnstile } from "@/components/turnstile";
@@ -78,7 +78,7 @@ function CodeField({ error, defaultValue }: { error?: string; defaultValue?: str
     <TextField
       label="Code d’accès"
       name="code"
-      placeholder="T360-YDE-01"
+      placeholder="T360-YDE-7K3Q"
       autoCapitalize="characters"
       autoComplete="off"
       spellCheck={false}
@@ -92,18 +92,59 @@ function CodeField({ error, defaultValue }: { error?: string; defaultValue?: str
   );
 }
 
+/**
+ * Inscription en deux étapes : le formulaire, puis le code reçu par mail. Le
+ * compte n'est créé qu'une fois l'adresse prouvée.
+ */
 export function RegisterForm({ siteKey, nonce, code }: Guard & { code?: string }) {
   const [state, action] = useActionState(registerAction, EMPTY);
+  const [confirm, confirmAction] = useActionState(confirmRegistrationAction, EMPTY);
+  // « Recommencer » ramène au formulaire jusqu'au prochain envoi réussi.
+  const [dismissed, setDismissed] = useState<unknown>(null);
+  const values = state.ok && state.needsCode && dismissed !== state ? state.values : undefined;
+
+  if (values) {
+    return (
+      <form action={confirmAction} className="relative space-y-4" noValidate>
+        <Honeypot />
+        <Notice>
+          Un code de vérification vient d’être envoyé à <strong className="font-semibold">{values.email}</strong>. Il reste valable une heure. Pense à regarder dans les courriers indésirables.
+        </Notice>
+        {Object.entries(values).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
+        <TextField
+          label="Code reçu par mail"
+          name="token"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]*"
+          maxLength={10}
+          required
+          autoFocus
+          error={confirm.fields?.token}
+          className="[&_input]:text-center [&_input]:text-2xl [&_input]:font-semibold [&_input]:tracking-[0.4em]"
+        />
+        <FormMessage state={confirm} />
+        <Submit>Vérifier et créer mon compte</Submit>
+        <button type="button" onClick={() => setDismissed(state)} className="mx-auto block text-sm font-medium text-brand underline-offset-4 hover:underline">
+          Je n’ai rien reçu, recommencer
+        </button>
+      </form>
+    );
+  }
+
+  const previous = state.values;
   return (
     <form action={action} className="relative space-y-4" noValidate>
       <Honeypot />
-      <CodeField error={state.fields?.code} defaultValue={code} />
-      <IdentityFields fields={state.fields} />
-      <TextField label="Adresse mail" name="email" type="email" autoComplete="email" inputMode="email" required error={state.fields?.email} hint="Elle sert d’identifiant pour te connecter." />
-      <TextField label="Mot de passe" name="password" type="password" autoComplete="new-password" required minLength={6} error={state.fields?.password} hint="Au moins six caractères." />
+      <CodeField error={state.fields?.code} defaultValue={previous?.code ?? code} />
+      <IdentityFields fields={state.fields} defaults={previous} />
+      <TextField label="Adresse mail" name="email" type="email" autoComplete="email" inputMode="email" required defaultValue={previous?.email} error={state.fields?.email} hint="Tu y recevras un code pour confirmer ton inscription." />
+      <TextField label="Mot de passe" name="password" type="password" autoComplete="new-password" required minLength={8} error={state.fields?.password} hint="Au moins huit caractères." />
       <Turnstile siteKey={siteKey} nonce={nonce} resetKey={state} />
-      <FormMessage state={state} />
-      <Submit>Créer et activer mon compte</Submit>
+      {!state.ok && <FormMessage state={state} />}
+      <Submit>Recevoir mon code de vérification</Submit>
       <p className="text-center text-[13px] leading-relaxed text-muted">
         En créant ton compte, tu acceptes notre{" "}
         <Link href="/confidentialite" className="font-medium text-brand underline-offset-4 hover:underline">
@@ -164,7 +205,7 @@ export function ForgotForm({ siteKey, nonce }: Guard) {
         error={reset.fields?.token}
         className="[&_input]:text-center [&_input]:text-2xl [&_input]:font-semibold [&_input]:tracking-[0.4em]"
       />
-      <TextField label="Nouveau mot de passe" name="password" type="password" autoComplete="new-password" required minLength={6} error={reset.fields?.password} hint="Au moins six caractères." />
+      <TextField label="Nouveau mot de passe" name="password" type="password" autoComplete="new-password" required minLength={8} error={reset.fields?.password} hint="Au moins huit caractères." />
       <FormMessage state={reset} />
       <Submit>Changer mon mot de passe</Submit>
       <button type="button" onClick={() => setAgain(true)} className="mx-auto block text-sm font-medium text-brand underline-offset-4 hover:underline">

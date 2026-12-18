@@ -90,6 +90,24 @@ export function sendWelcomeEmail(to: string, firstName: string) {
   });
 }
 
+/** Code de vérification de l'adresse, envoyé pendant l'inscription. */
+export function sendSignupCodeEmail(to: string, firstName: string, code: string) {
+  return send({
+    to,
+    toName: firstName,
+    subject: `${code} est ton code de vérification TRANSFORMATION 360`,
+    html: layout({
+      preheader: "Saisis ce code pour confirmer ton adresse et créer ton compte.",
+      eyebrow: "Confirme ton adresse",
+      title: `${firstName}, voici ton code.`,
+      bodyHtml: `<p style="margin:0 0 18px">Saisis ce code sur la page d’inscription pour confirmer que cette adresse est bien la tienne.</p>
+<p style="margin:0 0 18px;padding:18px 16px;background-color:#F3F6FB;border-radius:10px;color:#0A2F6E;font-size:30px;font-weight:700;letter-spacing:.32em;text-align:center">${escapeHtml(code)}</p>
+<p style="margin:0">Ce code reste valable une heure. Si tu n’as pas demandé à créer un compte, ignore ce message : rien ne sera créé.</p>`,
+      footer: "Ne transmets ce code à personne. L’équipe ne te le demandera jamais.",
+    }),
+  });
+}
+
 export function sendNudgeEmail(to: string, firstName: string, message: string) {
   return send({
     to,

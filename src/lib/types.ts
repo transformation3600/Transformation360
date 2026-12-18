@@ -106,6 +106,10 @@ export type ActionResult = {
   message?: string;
   fields?: Record<string, string>;
   requiresTurnstile?: boolean;
+  /** Inscription : un code vient d'être envoyé par mail, il reste à le saisir. */
+  needsCode?: boolean;
+  /** Valeurs déjà validées, à renvoyer avec l'étape suivante. */
+  values?: Record<string, string>;
 };
 
 export type TrainingVideo = {
