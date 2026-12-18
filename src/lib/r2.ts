@@ -23,6 +23,11 @@ function getClient() {
       endpoint: `https://${env.r2AccountId}.r2.cloudflarestorage.com`,
       region: "auto",
       forcePathStyle: true,
+      // R2 ne gère pas les sommes de contrôle que le SDK ajoute par défaut : sans
+      // ce réglage, l'URL pré-signée embarque le CRC32 d'un corps vide et l'envoi
+      // du fichier peut être refusé.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
       credentials: {
         accessKeyId: env.r2AccessKeyId,
         secretAccessKey: env.r2SecretAccessKey,
