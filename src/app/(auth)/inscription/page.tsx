@@ -17,7 +17,7 @@ export default async function Page({ searchParams }: PageProps<"/inscription">) 
       <h1 className="mt-2 text-[34px] font-semibold leading-[1.1] tracking-tight text-navy">
         Crée ton compte, <span className="font-serif text-[1.12em] font-normal italic text-brand">commence aujourd’hui.</span>
       </h1>
-      <p className="mt-3 text-muted">Ton code de formation active ton compte tout de suite.</p>
+      <p className="mt-3 text-muted">Avec ton code de formation, ton compte est actif tout de suite. Sans code, tu peux découvrir la plateforme et l’activer plus tard.</p>
       <div className="mt-8 space-y-5">
         <GoogleButton label="M’inscrire avec Google" />
         <Divider>ou avec mon adresse mail</Divider>

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { env } from "@/lib/env";
-import { runScheduledReminders } from "@/lib/messaging";
+import { runActivationReminders, runScheduledReminders } from "@/lib/messaging";
 
 /**
  * Envoi des rappels programmés. Appelé toutes les 15 minutes par un
@@ -21,5 +21,10 @@ function authorized(request: NextRequest) {
 export async function GET(request: NextRequest) {
   if (!authorized(request)) return new Response("Unauthorized", { status: 401 });
   const summary = await runScheduledReminders();
-  return Response.json({ ok: true, sent: summary.length, summary });
+  // Dans la même passe : la relance unique des comptes créés sans code.
+  const activation = await runActivationReminders().catch((error) => {
+    console.error("Activation reminders failed.", error);
+    return 0;
+  });
+  return Response.json({ ok: true, sent: summary.length, summary, activation });
 }

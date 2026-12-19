@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Page, Section, StepPill, Tile, Tiles } from "@/components/app/shell";
 import { LinkButton, Notice, Ring } from "@/components/ui";
 import { currentLevel, expectedAmount, isFlexibleLevel, periodOf, toSegments, UNIT } from "@/lib/challenge";
-import { requireParticipant } from "@/lib/dal";
+import { isPending, requireMember } from "@/lib/dal";
 import { dayAverage, getChallenge, getMyStats, getSheet, getSheetDates, getStreak, getTrainings, getTransactions, totals } from "@/lib/data";
 import { YEAR_START, addDays, capitalize, formatLong, isIsoDate, todayWAT, weekdayOf } from "@/lib/dates";
 import { cx, fcfa } from "@/lib/format";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Aujourd’hui" };
 const ANSWER = { yes: ["OUI", "ok", Check], free: ["Libre", "accent", Check], no: ["NON", "no", X] } as const;
 
 export default async function TodayPage({ searchParams }: PageProps<"/aujourdhui">) {
-  const [{ profile }, params] = await Promise.all([requireParticipant(), searchParams]);
+  const [{ profile }, params] = await Promise.all([requireMember(), searchParams]);
   const today = todayWAT();
   const asked = isIsoDate(params.date) && params.date <= today ? params.date : today;
   const isToday = asked === today;
@@ -89,10 +89,18 @@ export default async function TodayPage({ searchParams }: PageProps<"/aujourdhui
         </nav>
       </div>
 
-      {params.bienvenue && (
-        <Notice tone="ok">
-          Bienvenue, {profile.first_name} ! Ton compte est actif. Commence par écrire tes objectifs du jour, puis choisis ton niveau de challenge.
-        </Notice>
+      {isPending(profile) ? (
+        params.bienvenue && (
+          <Notice>
+            Bienvenue, {profile.first_name} ! Fais le tour de la plateforme. Pour l’utiliser, active ton compte avec le code remis pendant la formation.
+          </Notice>
+        )
+      ) : (
+        (params.bienvenue || params.active) && (
+          <Notice tone="ok">
+            Bienvenue, {profile.first_name} ! Ton compte est actif. Commence par écrire tes objectifs du jour, puis choisis ton niveau de challenge.
+          </Notice>
+        )
       )}
 
       {/* La journée en un coup d'œil */}

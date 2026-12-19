@@ -1,9 +1,10 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { isMailConfigured, sendSignupCodeEmail, sendWelcomeEmail } from "@/lib/brevo";
-import { getViewer, homeFor, isStaff, requireParticipant } from "@/lib/dal";
+import { isMailConfigured, sendCodeRequestEmail, sendSignupCodeEmail, sendWelcomeEmail } from "@/lib/brevo";
+import { getViewer, homeFor, isPending, isStaff, requireMember } from "@/lib/dal";
 import { revokeAdminMagicSessions } from "@/lib/admin-auth";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
@@ -12,7 +13,7 @@ import { fingerprint } from "@/lib/ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/types";
-import { activationSchema, emailSchema, fieldErrors, loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
+import { activationSchema, codeSchema, emailSchema, fieldErrors, loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
 
 const TOO_MANY = "Trop de tentatives. Patiente quelques minutes avant de réessayer.";
 const ROBOT = "La vérification anti-robot a échoué. Recharge la page et réessaie.";
@@ -23,11 +24,28 @@ const pick = (form: FormData, keys: string[]) =>
 
 const IDENTITY = ["code", "first_name", "last_name", "whatsapp", "country", "city", "institution"];
 
+/**
+ * « J'ai un code » ou « Je n'ai pas de code » : la personne doit le dire. Sans
+ * code, ce qui traînerait dans le champ est ignoré. Renvoie le message d'erreur
+ * à afficher, ou null si le choix est cohérent.
+ */
+function codeChoiceError(form: FormData): string | null {
+  const choice = form.get("has_code");
+  if (choice === "no") {
+    form.set("code", "");
+    return null;
+  }
+  if (choice !== "yes") return "Indique si tu as un code d’accès.";
+  return String(form.get("code") ?? "").trim() ? null : "Saisis ton code d’accès.";
+}
+
 // ---------------------------------------------------------------------------
-// Inscription par adresse mail + code d'accès, en deux étapes :
+// Inscription par adresse mail, avec ou sans code d'accès, en deux étapes :
 //   1. registerAction vérifie le formulaire et envoie un code à l'adresse saisie ;
 //   2. confirmRegistrationAction vérifie ce code, puis crée le profil et prend la place.
 // Personne ne peut donc ouvrir un compte avec l'adresse de quelqu'un d'autre.
+// Sans code d'accès, le compte est créé « non activé » : il parcourt la
+// plateforme, et redeemCodeAction lui ouvrira les droits plus tard.
 // ---------------------------------------------------------------------------
 const CODE_NOT_SENT = "Le code de vérification n’a pas pu être envoyé. Vérifie l’adresse mail et réessaie dans un instant.";
 
@@ -38,8 +56,11 @@ export async function registerAction(_: ActionResult, form: FormData): Promise<A
   if (!(await verifyTurnstile(form.get("cf-turnstile-response")))) return { ok: false, message: ROBOT };
   if (!(await rateLimit("register", 8, 3600))) return { ok: false, message: TOO_MANY };
 
+  const choiceError = codeChoiceError(form);
   const parsed = registerSchema.safeParse(pick(form, [...IDENTITY, "email", "password"]));
-  if (!parsed.success) return { ok: false, fields: fieldErrors(parsed.error) };
+  if (!parsed.success || choiceError) {
+    return { ok: false, fields: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...(choiceError ? { code: choiceError } : {}) } };
+  }
   const v = parsed.data;
   if (!isMailConfigured()) {
     console.error("Registration is unavailable: the verification code cannot be sent because Brevo is not configured.");
@@ -47,10 +68,12 @@ export async function registerAction(_: ActionResult, form: FormData): Promise<A
   }
   const admin = createAdminClient();
 
-  // 1. Le code d'accès d'abord : un mauvais code n'envoie jamais de mail.
-  const { data: codeState, error: codeError } = await admin.rpc("check_access_code", { p_code: v.code });
-  if (codeError) return { ok: false, message: GENERIC_ERROR };
-  if (codeState !== "OK") return { ok: false, fields: { code: dbMessage({ message: String(codeState) }) } };
+  // 1. Le code d'accès d'abord, s'il y en a un : un mauvais code n'envoie jamais de mail.
+  if (v.code) {
+    const { data: codeState, error: codeError } = await admin.rpc("check_access_code", { p_code: v.code });
+    if (codeError) return { ok: false, message: GENERIC_ERROR };
+    if (codeState !== "OK") return { ok: false, fields: { code: dbMessage({ message: String(codeState) }) } };
+  }
 
   // 2. L'adresse est-elle déjà prise ?
   const { data: found, error: findError } = await admin.rpc("find_auth_user", { p_email: v.email });
@@ -134,7 +157,7 @@ export async function confirmRegistrationAction(_: ActionResult, form: FormData)
   const { error: verifiedError } = await admin.from("profiles").update({ email_verified: true }).eq("id", userId);
   if (verifiedError) console.error("Could not mark the email as verified after registration.", verifiedError);
 
-  after(() => sendWelcomeEmail(v.email, v.first_name));
+  if (v.code) after(() => sendWelcomeEmail(v.email, v.first_name));
   redirect("/bienvenue");
 }
 
@@ -214,7 +237,7 @@ export async function googleAction(form: FormData) {
 }
 
 // ---------------------------------------------------------------------------
-// Activation après une première connexion Google
+// Fin d'inscription après une première connexion Google (code facultatif)
 // ---------------------------------------------------------------------------
 export async function activateAction(_: ActionResult, form: FormData): Promise<ActionResult> {
   const viewer = await getViewer();
@@ -224,8 +247,11 @@ export async function activateAction(_: ActionResult, form: FormData): Promise<A
   if (blocked) return { ok: false, message: blocked };
   if (!(await rateLimit("activate", 8, 3600))) return { ok: false, message: TOO_MANY };
 
+  const choiceError = codeChoiceError(form);
   const parsed = activationSchema.safeParse(pick(form, IDENTITY));
-  if (!parsed.success) return { ok: false, fields: fieldErrors(parsed.error) };
+  if (!parsed.success || choiceError) {
+    return { ok: false, fields: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...(choiceError ? { code: choiceError } : {}) } };
+  }
   const v = parsed.data;
 
   const supabase = await createClient();
@@ -242,8 +268,69 @@ export async function activateAction(_: ActionResult, form: FormData): Promise<A
     const message = dbMessage(error);
     return error.message.includes("CODE_") ? { ok: false, fields: { code: message } } : { ok: false, message };
   }
-  after(() => sendWelcomeEmail(viewer.email, v.first_name));
+  if (v.code) after(() => sendWelcomeEmail(viewer.email, v.first_name));
   redirect("/bienvenue");
+}
+
+// ---------------------------------------------------------------------------
+// Activation d'un compte créé sans code : le code ouvre toutes les fonctionnalités
+// ---------------------------------------------------------------------------
+export async function redeemCodeAction(_: ActionResult, form: FormData): Promise<ActionResult> {
+  const viewer = await requireMember();
+  if (!isPending(viewer.profile)) redirect(homeFor(viewer));
+  const blocked = await botCheck(form, "redeem-code");
+  if (blocked) return { ok: false, message: blocked };
+
+  const parsed = codeSchema.safeParse(form.get("code"));
+  if (!parsed.success) return { ok: false, fields: { code: "Saisis le code reçu pendant ta formation." } };
+
+  // Un compte gratuit ne doit pas servir à deviner les codes : peu d'essais, par
+  // compte comme par adresse IP, et refus si le compteur est injoignable.
+  if (!(await strictRateLimit("redeem-code", 6, 3600, viewer.userId)) || !(await strictRateLimit("redeem-code-ip", 12, 3600))) {
+    return { ok: false, message: TOO_MANY };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("redeem_access_code", { p_code: parsed.data });
+  if (error) {
+    const message = dbMessage(error);
+    return error.message.includes("CODE_") ? { ok: false, fields: { code: message } } : { ok: false, message };
+  }
+  after(() => sendWelcomeEmail(viewer.profile.email, viewer.profile.first_name));
+  redirect("/aujourdhui?active=1");
+}
+
+/**
+ * « Je n'ai pas de code » : la demande est notée sur le compte (l'équipe la voit
+ * dans l'administration) et un mail prévient l'équipe.
+ */
+export async function requestCodeAction(): Promise<ActionResult> {
+  const viewer = await requireMember();
+  if (!isPending(viewer.profile)) redirect(homeFor(viewer));
+  if (!env.supabaseServiceKey) return { ok: false, message: NOT_READY };
+  if (!(await strictRateLimit("code-request", 2, 86400, viewer.userId))) {
+    return { ok: false, message: "Ta demande a déjà été envoyée. L’équipe te répondra." };
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("profiles")
+    .update({ code_requested_at: new Date().toISOString() })
+    .eq("id", viewer.userId)
+    .eq("status", "pending");
+  if (error) {
+    console.error("Could not record the access code request.", error);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+
+  const p = viewer.profile;
+  after(async () => {
+    const { data: team } = await admin.from("profiles").select("email").in("role", ["admin", "super_admin"]).eq("status", "active");
+    const person = { id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, whatsapp: p.whatsapp, place: [p.city, p.country].filter(Boolean).join(", ") };
+    await Promise.all((team ?? []).map((member) => sendCodeRequestEmail(member.email, person)));
+  });
+  revalidatePath("/activation");
+  return { ok: true, message: "Demande envoyée. L’équipe TRANSFORMATION 360 te contactera." };
 }
 
 // ---------------------------------------------------------------------------
@@ -315,7 +402,8 @@ export async function logoutAction() {
 }
 
 export async function deleteMyAccountAction(_: ActionResult, form: FormData): Promise<ActionResult> {
-  const viewer = await requireParticipant();
+  // Un compte non activé peut lui aussi se supprimer.
+  const viewer = await requireMember();
   if (String(form.get("confirm") ?? "").trim().toUpperCase() !== "SUPPRIMER") {
     return { ok: false, fields: { confirm: "Écris SUPPRIMER pour confirmer." } };
   }

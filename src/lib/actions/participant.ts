@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isMailConfigured, sendMonthlyReportEmail } from "@/lib/brevo";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember, requireParticipant } from "@/lib/dal";
 import { buildMonthlyReport, isReportMonth, renderReportPdf, reportFileName } from "@/lib/report";
 import { rateLimit, strictRateLimit } from "@/lib/security";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
@@ -205,7 +205,7 @@ export async function updateProfileAction(_: ActionResult, form: FormData): Prom
  * ne suffit donc pas. Les comptes créés avec Google passent par le même chemin.
  */
 export async function requestPasswordCodeAction(): Promise<ActionResult> {
-  const { userId, email } = await requireParticipant();
+  const { userId, email } = await requireMember();
   if (!email) return { ok: false, message: GENERIC_ERROR };
   if (!(await rateLimit("password-code", 3, 3600, userId))) return { ok: false, message: "Tu as déjà demandé plusieurs codes. Réessaie dans une heure." };
   const supabase = await createClient();
@@ -218,7 +218,7 @@ export async function requestPasswordCodeAction(): Promise<ActionResult> {
 }
 
 export async function changePasswordAction(_: ActionResult, form: FormData): Promise<ActionResult> {
-  const { userId, email } = await requireParticipant();
+  const { userId, email } = await requireMember();
   const token = String(form.get("token") ?? "").replace(/\D/g, "");
   if (token.length !== 6) return { ok: false, fields: { token: "Le code contient six chiffres." } };
   const p = passwordSchema.safeParse(form.get("password"));

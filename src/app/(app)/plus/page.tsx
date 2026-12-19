@@ -4,14 +4,14 @@ import Link from "next/link";
 import { Page, PageHeader } from "@/components/app/shell";
 import { Button, Card, CardTitle, Empty } from "@/components/ui";
 import { logoutAction } from "@/lib/actions/auth";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember } from "@/lib/dal";
 import { getLeaderboard } from "@/lib/data";
 import { cx, initials } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Classement et profil" };
 
 export default async function PlusPage() {
-  const { profile } = await requireParticipant();
+  const { profile } = await requireMember();
   const board = await getLeaderboard();
   const me = board.find((r) => r.is_me);
 

@@ -51,7 +51,10 @@ const identity = {
   institution: text(160),
 };
 
-export const activationSchema = z.object({ code: codeSchema, ...identity });
+// Le code est facultatif à la création : sans lui, le compte reste à activer.
+const optionalCodeSchema = z.union([z.string().trim().length(0), codeSchema]);
+
+export const activationSchema = z.object({ code: optionalCodeSchema, ...identity });
 export const registerSchema = activationSchema.extend({ email: emailSchema, password: passwordSchema });
 export const loginSchema = z.object({ email: emailSchema, password: z.string().min(1, "Saisis ton mot de passe.").max(72) });
 

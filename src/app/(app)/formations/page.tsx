@@ -1,21 +1,56 @@
 /* eslint-disable @next/next/no-img-element -- miniatures servies par YouTube */
-import { Play } from "lucide-react";
+import { LockKeyhole, Play } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LearningNav, Page, PageHeader } from "@/components/app/shell";
-import { Empty } from "@/components/ui";
-import { requireParticipant } from "@/lib/dal";
-import { getTrainings } from "@/lib/data";
+import { Empty, LinkButton } from "@/components/ui";
+import { isPending, requireMember } from "@/lib/dal";
+import { getTrainingTeasers, getTrainings } from "@/lib/data";
 import { dateOfTimestamp, formatMedium } from "@/lib/dates";
 import { youtubeThumb } from "@/lib/youtube";
 
 export const metadata: Metadata = { title: "Formations" };
 
 export default async function TrainingsPage() {
-  await requireParticipant();
+  const { profile } = await requireMember();
+  const count = (n: number) => `${n} vidéo${n > 1 ? "s" : ""}`;
+
+  // Compte non activé : le programme se consulte, les vidéos restent fermées.
+  if (isPending(profile)) {
+    const teasers = await getTrainingTeasers();
+    return (
+      <Page>
+        <PageHeader eyebrow={teasers.length > 1 ? `${teasers.length} formations` : "Apprendre un peu chaque semaine"} title="Formations" accent="vidéo." />
+        <LearningNav active="video" />
+        {teasers.length === 0 ? (
+          <Empty title="Les formations arrivent.">L’équipe TRANSFORMATION 360 publiera ici ses vidéos. Reviens bientôt.</Empty>
+        ) : (
+          <div className="space-y-4 stagger">
+            <ul className="divide-y divide-line/70 overflow-hidden rounded-[22px] bg-surface ring-1 ring-inset ring-line/80">
+              {teasers.map((t) => (
+                <li key={t.id} className="flex items-start gap-3.5 p-4">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-paper text-muted">
+                    <LockKeyhole className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold leading-snug text-navy">{t.title}</span>
+                    <span className="mt-1 block text-xs text-muted">{count(t.videos)} · {formatMedium(dateOfTimestamp(t.created_at))}</span>
+                    {t.description && <span className="mt-2 line-clamp-2 block text-sm leading-relaxed text-muted">{t.description}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <LinkButton href="/activation" variant="accent" block>
+              Activer mon compte pour regarder
+            </LinkButton>
+          </div>
+        )}
+      </Page>
+    );
+  }
+
   // Une formation sans vidéo n’a rien à montrer.
   const trainings = (await getTrainings()).filter((t) => t.videos.length > 0);
-  const count = (n: number) => `${n} vidéo${n > 1 ? "s" : ""}`;
   const [latest, ...others] = trainings;
 
   return (

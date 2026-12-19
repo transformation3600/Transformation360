@@ -6,7 +6,7 @@ import { SavingsMarker } from "@/components/app/savings";
 import { FinanceNav, Page, PageHeader, Stepper } from "@/components/app/shell";
 import { Badge, Card, CardTitle, Notice, Progress } from "@/components/ui";
 import { annualTotal, currentLevel, editableUntil, expectedAmount, isFlexibleLevel, levelFor, levelLabel, periodCount, periodEnd, periodOf, periodStart, toSegments } from "@/lib/challenge";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember } from "@/lib/dal";
 import { getChallenge, getMyStats } from "@/lib/data";
 import { YEAR_START, capitalize, dayOfYear, formatMedium, formatShort, monthEnd, monthName, monthStart, todayWAT, weekdayOf } from "@/lib/dates";
 import { cx, fcfa, num } from "@/lib/format";
@@ -19,7 +19,7 @@ const WORD = { yes: ["OUI", "ok"], free: ["Libre", "accent"], no: ["NON", "no"] 
 const int = (raw: unknown) => (typeof raw === "string" && /^\d{1,3}$/.test(raw) ? Number(raw) : null);
 
 export default async function SavingsPage({ searchParams }: PageProps<"/epargne">) {
-  const [, params] = await Promise.all([requireParticipant(), searchParams]);
+  const [, params] = await Promise.all([requireMember(), searchParams]);
   const [{ enrollments, entries }, stats] = await Promise.all([getChallenge(), getMyStats()]);
   if (enrollments.length === 0) redirect("/epargne/niveau");
 

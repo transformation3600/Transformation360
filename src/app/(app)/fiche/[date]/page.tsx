@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SheetEditor } from "@/components/app/sheet-editor";
 import { Page, PageHeader } from "@/components/app/shell";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember } from "@/lib/dal";
 import { getSheet } from "@/lib/data";
 import { addDays, capitalize, formatLong, isIsoDate, todayWAT } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Fiche du jour" };
 
 export default async function FichePage({ params }: PageProps<"/fiche/[date]">) {
-  const [{ userId }, { date }] = await Promise.all([requireParticipant(), params]);
+  const [{ userId }, { date }] = await Promise.all([requireMember(), params]);
   const today = todayWAT();
   // On peut préparer demain ; on ne remplit pas un futur plus lointain.
   if (!isIsoDate(date) || date > addDays(today, 1)) notFound();

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { MonthPlanForm, ReviewForm, WeekPlanForm } from "@/components/app/planning-forms";
 import { Page, PageHeader, Stepper } from "@/components/app/shell";
 import { LinkButton, Notice, Segmented } from "@/components/ui";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember } from "@/lib/dal";
 import { capitalize, formatShort, isLastDayOfMonth, monthName, monthOf, todayWAT, weekEnd, weekOf, weekStart } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,7 +14,7 @@ const clamp = (raw: unknown, min: number, max: number, fallback: number) => {
 };
 
 export default async function PlanningPage({ searchParams }: PageProps<"/planification">) {
-  const [, params] = await Promise.all([requireParticipant(), searchParams]);
+  const [, params] = await Promise.all([requireMember(), searchParams]);
   const today = todayWAT();
   const view = params.vue === "mois" ? "mois" : "semaine";
   const mode = params.mode === "bilan" ? "bilan" : "plan";

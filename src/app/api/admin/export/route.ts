@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   const header = ["Prénom", "Nom", "Adresse mail", "WhatsApp", "Pays", "Ville", "Établissement", "Session", "Code", "Statut", "Niveau", "Fiches remplies (%)", "Régularité épargne (%)", "Épargne cumulée (F CFA)", "Score", "Inscrit le", "Dernière connexion"];
   const rows = list.map((p) => [
     p.first_name, p.last_name, p.email, p.whatsapp, p.country, p.city ?? "", p.institution ?? "", p.session_name ?? "", p.code ?? "",
-    p.status === "active" ? "Actif" : "Suspendu", levelText(p), p.sheets_pct, p.savings_pct, p.savings_total, p.score,
+    p.status === "active" ? "Actif" : p.status === "pending" ? "Non activé" : "Suspendu", levelText(p), p.sheets_pct, p.savings_pct, p.savings_total, p.score,
     dateOfTimestamp(p.created_at), p.last_seen_at ? dateOfTimestamp(p.last_seen_at) : "",
   ]);
   // BOM + point-virgule : s'ouvre directement dans Excel en français.

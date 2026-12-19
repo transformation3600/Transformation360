@@ -1,4 +1,5 @@
 import "server-only";
+import { isMailConfigured, sendActivationReminderEmail } from "@/lib/brevo";
 import { isLastDayOfMonth, minutesNowWAT, todayWAT, weekdayOf } from "@/lib/dates";
 import { pushToUsers } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -29,6 +30,41 @@ export async function broadcast(message: string, targetCodeId: string | null, se
     kind: "broadcast", sent_by: sentBy, target: targetCodeId, message, recipients: people.length, delivered,
   });
   return { recipients: people.length, delivered };
+}
+
+const REMIND_AFTER_DAYS = 3;
+const REMIND_BATCH = 40;
+
+/**
+ * Relance des comptes créés sans code et toujours non activés trois jours plus
+ * tard. Une seule fois par compte : la date est notée AVANT l'envoi, deux passes
+ * simultanées ne doublonnent donc pas.
+ */
+export async function runActivationReminders(): Promise<number> {
+  if (!isMailConfigured()) return 0;
+  const admin = createAdminClient();
+  const before = new Date(Date.now() - REMIND_AFTER_DAYS * 86_400_000).toISOString();
+  const { data: due } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("role", "participant")
+    .eq("status", "pending")
+    .is("activation_reminded_at", null)
+    .lt("created_at", before)
+    .order("created_at", { ascending: true })
+    .limit(REMIND_BATCH);
+  if (!due?.length) return 0;
+
+  const { data: claimed } = await admin
+    .from("profiles")
+    .update({ activation_reminded_at: new Date().toISOString() })
+    .in("id", due.map((p) => p.id))
+    .eq("status", "pending")
+    .is("activation_reminded_at", null)
+    .select("email, first_name");
+
+  const results = await Promise.all((claimed ?? []).map((p) => sendActivationReminderEmail(p.email, p.first_name)));
+  return results.filter(Boolean).length;
 }
 
 const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));

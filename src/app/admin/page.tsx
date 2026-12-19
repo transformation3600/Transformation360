@@ -1,10 +1,10 @@
-import { BookOpen, GraduationCap, KeyRound, PiggyBank, Send, UserCheck, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, GraduationCap, KeyRound, LockKeyhole, PiggyBank, Send, UserCheck, UserPlus, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NudgeButton } from "@/components/admin/actions";
 import { AdminTitle } from "@/components/admin/title";
-import { Badge, Card, CardTitle, Empty } from "@/components/ui";
-import { getParticipants } from "@/lib/admin-data";
+import { Badge, Card, CardTitle, Empty, LinkButton } from "@/components/ui";
+import { getCodeRequests, getParticipants } from "@/lib/admin-data";
 import { requireAdmin } from "@/lib/dal";
 import { addDays, dateOfTimestamp, diffDays, seenLabel, todayWAT } from "@/lib/dates";
 import { cx, fcfa } from "@/lib/format";
@@ -32,8 +32,11 @@ const SHORTCUTS: Array<{ href: string; label: string; text: string; icon: Lucide
 
 export default async function AdminHome() {
   const { profile } = await requireAdmin();
-  const people = await getParticipants();
+  const [people, requests] = await Promise.all([getParticipants(), getCodeRequests()]);
   const today = todayWAT();
+  // Comptes créés sans code : ceux qui demandent un code passent en premier.
+  const notActivated = people.filter((p) => p.status === "pending");
+  const asking = notActivated.filter((p) => requests.has(p.id));
   const active = people.filter((p) => p.status === "active");
   const weekAgo = addDays(today, -6);
   const seenToday = active.filter((p) => p.last_seen_at && dateOfTimestamp(p.last_seen_at) === today).length;
@@ -51,7 +54,7 @@ export default async function AdminHome() {
       <AdminTitle title={`Bonjour ${profile.first_name}.`} accent="Voici le groupe.">L’essentiel du jour, et les participants qui ont besoin d’un coup de pouce.</AdminTitle>
       <div className="space-y-4 stagger">
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <Kpi tone="brand" icon={Users} label="Participants actifs" value={active.length} hint={`${people.length} compte${people.length > 1 ? "s" : ""} au total`} />
+          <Kpi tone="brand" icon={Users} label="Participants actifs" value={active.length} hint={notActivated.length > 0 ? `${notActivated.length} non activé${notActivated.length > 1 ? "s" : ""} · ${people.length} comptes` : `${people.length} compte${people.length > 1 ? "s" : ""} au total`} />
           <Kpi icon={UserCheck} label="Connectés aujourd’hui" value={seenToday} hint={active.length ? `${seenPct} % du groupe` : undefined} />
           <Kpi icon={UserPlus} label="Nouveaux cette semaine" value={newcomers} hint="Sur les 7 derniers jours" />
           <Kpi icon={PiggyBank} label="Épargne déclarée" value={fcfa(people.reduce((s, p) => s + p.savings_total, 0))} hint="Cumul du groupe" />
@@ -68,6 +71,33 @@ export default async function AdminHome() {
             </Link>
           ))}
         </section>
+
+        {notActivated.length > 0 && (
+          <Card>
+            <CardTitle action={<Badge tone="accent">{notActivated.length}</Badge>}>Comptes non activés</CardTitle>
+            <p className="-mt-2 text-sm leading-relaxed text-muted">
+              Créés sans code d’accès : ils découvrent la plateforme sans pouvoir l’utiliser.{" "}
+              {asking.length > 0 ? `${asking.length} ${asking.length > 1 ? "demandent" : "demande"} un code.` : "Aucun n’a demandé de code pour l’instant."}
+            </p>
+            {asking.length > 0 && (
+              <ul className="mt-4 divide-y divide-line">
+                {asking.slice(0, 8).map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-50 text-accent-deep">
+                      <LockKeyhole className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/admin/suivi/${p.id}`} className="block truncate font-semibold underline-offset-4 hover:underline">{p.first_name} {p.last_name}</Link>
+                      <p className="truncate text-[13px] text-muted tnum">{p.whatsapp} · {[p.city, p.country].filter(Boolean).join(", ")}</p>
+                    </div>
+                    <LinkButton href={`/admin/suivi/${p.id}`} size="sm" variant="soft">Voir</LinkButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <LinkButton href="/admin/comptes" size="sm" variant="outline" className="mt-4">Voir tous les comptes</LinkButton>
+          </Card>
+        )}
 
         <Card>
           <CardTitle action={toNudge.length > 0 ? <Badge tone="accent">{toNudge.length}</Badge> : undefined}>À relancer</CardTitle>

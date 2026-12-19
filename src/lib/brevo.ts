@@ -108,6 +108,47 @@ export function sendSignupCodeEmail(to: string, firstName: string, code: string)
   });
 }
 
+/** Relance unique d'un compte créé sans code et jamais activé. */
+export function sendActivationReminderEmail(to: string, firstName: string) {
+  return send({
+    to,
+    toName: firstName,
+    subject: "Il te manque ton code pour utiliser TRANSFORMATION 360",
+    html: layout({
+      preheader: "Ton compte existe, mais il n’est pas encore activé.",
+      eyebrow: "Ton compte t’attend",
+      title: `${firstName}, il ne manque que ton code.`,
+      bodyHtml: `<p style="margin:0 0 16px">Tu as créé ton compte, mais il n’est pas encore activé : la fiche du jour, la planification, le reporting, l’épargne, les formations vidéo et les livres restent fermés.</p>
+<p style="margin:0 0 16px">Saisis le code d’accès remis pendant ta session de formation pour tout ouvrir.</p>
+<p style="margin:0">Tu n’as pas de code ? Depuis la page d’activation, tu peux en faire la demande à l’équipe.</p>`,
+      cta: { label: "Activer mon compte", url: `${env.siteUrl}/activation` },
+      footer: "Tu ne recevras pas d’autre rappel à ce sujet.",
+    }),
+  });
+}
+
+/** Prévient l'équipe qu'un compte non activé demande un code. */
+export function sendCodeRequestEmail(to: string, person: { id: string; name: string; email: string; whatsapp: string; place: string }) {
+  const row = (label: string, value: string) =>
+    `<tr><td valign="top" width="96" style="padding:10px 0;border-top:1px solid #E8EDF4;color:#74819A;font-size:12px;font-weight:700;letter-spacing:.06em">${label}</td><td style="padding:10px 0;border-top:1px solid #E8EDF4;word-break:break-word">${escapeHtml(value)}</td></tr>`;
+  return send({
+    to,
+    subject: `Demande de code d’accès : ${person.name}`,
+    html: layout({
+      preheader: `${person.name} a créé un compte sans code et demande à l’activer.`,
+      eyebrow: "Demande de code",
+      title: `${person.name} demande un code.`,
+      bodyHtml: `<p style="margin:0 0 16px">Cette personne a créé un compte sans code d’accès et souhaite l’activer.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">
+${row("NOM", person.name)}${row("MAIL", person.email)}${row("WHATSAPP", person.whatsapp)}${person.place ? row("LIEU", person.place) : ""}
+</table>
+<p style="margin:18px 0 0">Depuis sa fiche, tu peux activer son compte en le rattachant à une session, ou la contacter pour l’inscrire à une formation.</p>`,
+      cta: { label: "Ouvrir sa fiche", url: `${env.adminSiteUrl || env.siteUrl}/admin/suivi/${person.id}` },
+      footer: "Message envoyé à l’équipe d’administration.",
+    }),
+  });
+}
+
 export function sendNudgeEmail(to: string, firstName: string, message: string) {
   return send({
     to,

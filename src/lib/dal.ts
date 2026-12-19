@@ -12,7 +12,8 @@ import type { Profile, Role } from "@/lib/types";
  *
  * Le proxy (src/proxy.ts) n'est qu'un premier filtre de confort. La vraie
  * décision se prend ici, à chaque rendu de page et à chaque action serveur :
- *   requireParticipant()  → participant actif
+ *   requireMember()       → participant inscrit, activé ou non (pages à parcourir)
+ *   requireParticipant()  → participant activé (toute action, formations, livres)
  *   requireAdmin()        → administrateur ou super-administrateur actif
  *   requireSuperAdmin()   → super-administrateur actif
  * Et derrière, la RLS de la base refuse de toute façon ce qui n'est pas permis.
@@ -52,10 +53,27 @@ export function homeFor(viewer: Viewer | null): string {
 
 type Authed = Viewer & { profile: Profile };
 
+/** Compte créé sans code d'accès : il parcourt la plateforme, sans rien pouvoir y faire. */
+export const isPending = (profile: Profile) => profile.status === "pending";
+
+/**
+ * Participant inscrit, que son compte soit activé ou non. À réserver à
+ * l'affichage des pages : la RLS ne livre aucune donnée à un compte non activé.
+ */
+export async function requireMember(): Promise<Authed> {
+  const viewer = await getViewer();
+  if (!viewer) redirect("/connexion");
+  if (!viewer.profile) redirect("/activation");
+  if (viewer.profile.status === "suspended") redirect("/suspendu");
+  if (viewer.profile.role !== "participant") redirect("/admin");
+  return viewer as Authed;
+}
+
 async function requireActive(): Promise<Authed> {
   const viewer = await getViewer();
   if (!viewer) redirect("/connexion");
   if (!viewer.profile) redirect("/activation");
+  if (viewer.profile.status === "pending" && viewer.profile.role === "participant") redirect("/activation");
   if (viewer.profile.status !== "active") redirect("/suspendu");
   return viewer as Authed;
 }

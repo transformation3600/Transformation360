@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireParticipant } from "@/lib/dal";
+import { isPending, requireMember } from "@/lib/dal";
 import { getBookCoverFile } from "@/lib/r2";
 import { strictRateLimit } from "@/lib/security";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,7 +13,9 @@ function isMissingCover(error: unknown) {
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { userId } = await requireParticipant();
+  // Les couvertures font partie de la vitrine d'un compte non activé ; le
+  // fichier du livre, lui, reste réservé aux comptes activés.
+  const { userId, profile } = await requireMember();
   if (!(await strictRateLimit("book-cover-ip", 600, 60))) {
     return new NextResponse("Trop de requêtes. Réessaie dans une minute.", {
       status: 429,
@@ -29,7 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!UUID.test(id)) return new NextResponse("Couverture introuvable.", { status: 404 });
 
-  const supabase = await createClient();
+  const supabase = isPending(profile) ? createAdminClient() : await createClient();
   const { data: book, error } = await supabase
     .from("books")
     .select("id, cover_object_key")

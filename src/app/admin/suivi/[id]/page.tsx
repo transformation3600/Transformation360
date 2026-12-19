@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccountButtons, NudgeButton } from "@/components/admin/actions";
 import { Badge, Card, CardTitle, Notice, Stat } from "@/components/ui";
-import { getParticipants } from "@/lib/admin-data";
+import { codeOptions, getCodeRequests, getCodes, getParticipants } from "@/lib/admin-data";
 import { levelText } from "@/lib/admin-filters";
 import { requireAdmin } from "@/lib/dal";
 import { dateOfTimestamp, formatMedium, formatShort, seenLabel } from "@/lib/dates";
@@ -21,6 +21,10 @@ export default async function ParticipantPage({ params }: PageProps<"/admin/suiv
   const p = (await getParticipants()).find((x) => x.id === id);
   if (!p) notFound();
 
+  const pending = p.status === "pending";
+  const [codes, requests] = pending ? await Promise.all([getCodes(), getCodeRequests()]) : [[], new Map<string, string>()];
+  const requestedAt = requests.get(p.id);
+
   const supabase = await createClient();
   const { data } = await supabase.rpc("admin_participant_timeline", { p_user: id });
   const weeks = ((data ?? []) as Week[]).map((w) => ({ ...w, saved: Number(w.saved) }));
@@ -34,7 +38,7 @@ export default async function ParticipantPage({ params }: PageProps<"/admin/suiv
       <header className="mb-6 animate-rise">
         <h1 className="flex flex-wrap items-center gap-3 text-[32px] font-semibold leading-[1.08] tracking-tight text-navy sm:text-[40px]">
           {p.first_name} {p.last_name}
-          <Badge tone={p.status === "active" ? "ok" : "no"}>{p.status === "active" ? "Actif" : "Suspendu"}</Badge>
+          <Badge tone={p.status === "active" ? "ok" : p.status === "pending" ? "accent" : "no"}>{p.status === "active" ? "Actif" : p.status === "pending" ? "Non activé" : "Suspendu"}</Badge>
         </h1>
         <p className="mt-2 text-muted">{[p.institution, p.city, p.country].filter(Boolean).join(" · ")}</p>
         <p className="text-sm text-muted">{p.email} · <span className="tnum">{p.whatsapp}</span></p>
@@ -76,7 +80,12 @@ export default async function ParticipantPage({ params }: PageProps<"/admin/suiv
         <Card tone="flat" className="space-y-3">
           <CardTitle className="!mb-0">Actions</CardTitle>
           {p.status === "active" && <NudgeButton id={p.id} />}
-          <AccountButtons id={p.id} name={`${p.first_name} ${p.last_name}`} suspended={p.status === "suspended"} />
+          {pending && (
+            <p className="text-sm leading-relaxed text-muted">
+              {requestedAt ? `Ce participant a demandé un code le ${formatMedium(dateOfTimestamp(requestedAt))}. ` : ""}Compte créé sans code : active-le pour le rattacher à une session.
+            </p>
+          )}
+          <AccountButtons id={p.id} name={`${p.first_name} ${p.last_name}`} suspended={p.status === "suspended"} pending={pending} codes={codeOptions(codes)} />
         </Card>
       </div>
     </>

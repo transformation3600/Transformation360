@@ -5,6 +5,7 @@ const MESSAGES: Record<string, string> = {
   CODE_NOT_FOUND: "Ce code d’accès n’existe pas. Vérifie le code reçu pendant la formation.",
   CODE_INACTIVE: "Ce code d’accès n’est plus actif. Contacte l’équipe TRANSFORMATION 360.",
   CODE_FULL: "Toutes les places de ce code sont déjà prises. Contacte l’équipe TRANSFORMATION 360.",
+  NOT_PENDING: "Ce compte est déjà activé.",
   ALREADY_REGISTERED: "Ton compte est déjà activé.",
   EMAIL_NOT_VERIFIED: "Ton adresse mail n’a pas pu être vérifiée.",
   SHEET_LOCKED: "Cette fiche a plus de sept jours : elle reste consultable, mais n’est plus modifiable.",

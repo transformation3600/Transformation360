@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AccountButtons } from "@/components/admin/actions";
+import { AccountButtons, type CodeOption } from "@/components/admin/actions";
 import { Badge, Empty } from "@/components/ui";
 import { cx } from "@/lib/format";
 
@@ -17,19 +17,26 @@ export type AccountRow = {
   code: string | null;
   joined: string;
   suspended: boolean;
+  /** Compte créé sans code d'accès, pas encore activé. */
+  pending: boolean;
+  /** Le participant a demandé un code à l'équipe. */
+  requested: boolean;
 };
 
 const STATUSES = [
   { key: "all", label: "Tous" },
   { key: "active", label: "Actifs" },
+  { key: "pending", label: "Non activés" },
   { key: "suspended", label: "Suspendus" },
 ] as const;
 
 // Recherche tolérante : sans accents ni majuscules.
+const stateOf = (row: AccountRow) => (row.suspended ? "suspended" : row.pending ? "pending" : "active");
+
 const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Tableau des comptes, avec recherche et filtre par statut. Sur téléphone, chaque ligne devient une fiche. */
-export function AccountsTable({ rows }: { rows: AccountRow[] }) {
+export function AccountsTable({ rows, codes }: { rows: AccountRow[]; codes: CodeOption[] }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<(typeof STATUSES)[number]["key"]>("all");
 
@@ -37,9 +44,10 @@ export function AccountsTable({ rows }: { rows: AccountRow[] }) {
   // Chaque mot saisi doit se retrouver quelque part dans la ligne.
   const words = fold(query).split(/\s+/).filter(Boolean);
   const shown = indexed
-    .filter(({ row, text }) => (status === "all" || (status === "suspended") === row.suspended) && words.every((word) => text.includes(word)))
+    .filter(({ row, text }) => (status === "all" || status === stateOf(row)) && words.every((word) => text.includes(word)))
     .map(({ row }) => row);
-  const counts = { all: rows.length, active: rows.filter((r) => !r.suspended).length, suspended: rows.filter((r) => r.suspended).length };
+  const counts = { all: rows.length, active: 0, pending: 0, suspended: 0 };
+  for (const row of rows) counts[stateOf(row)]++;
 
   return (
     <div className="overflow-hidden rounded-card border border-line/60 bg-surface">
@@ -55,7 +63,7 @@ export function AccountsTable({ rows }: { rows: AccountRow[] }) {
             className="field !py-2.5 !pl-10 !text-sm"
           />
         </div>
-        <div role="group" aria-label="Filtrer par statut" className="flex gap-1.5">
+        <div role="group" aria-label="Filtrer par statut" className="flex flex-wrap gap-1.5">
           {STATUSES.map((s) => (
             <button
               key={s.key}
@@ -101,10 +109,11 @@ export function AccountsTable({ rows }: { rows: AccountRow[] }) {
                   <p className="text-muted">Code <span className="font-medium tnum">{row.code ?? "—"}</span></p>
                 </td>
                 <td className="mt-2.5 block md:mt-0 md:table-cell md:px-3 md:py-3.5 md:align-top">
-                  <Badge tone={row.suspended ? "no" : "ok"}>{row.suspended ? "Suspendu" : "Actif"}</Badge>
+                  <Badge tone={row.suspended ? "no" : row.pending ? "accent" : "ok"}>{row.suspended ? "Suspendu" : row.pending ? "Non activé" : "Actif"}</Badge>
+                  {row.pending && row.requested && <p className="mt-1.5 text-xs font-medium text-accent-deep">Demande un code</p>}
                 </td>
                 <td className="mt-3 block md:mt-0 md:table-cell md:px-4 md:py-3 md:align-top">
-                  <AccountButtons compact id={row.id} name={row.name} suspended={row.suspended} />
+                  <AccountButtons compact id={row.id} name={row.name} suspended={row.suspended} pending={row.pending} codes={codes} />
                 </td>
               </tr>
             ))}

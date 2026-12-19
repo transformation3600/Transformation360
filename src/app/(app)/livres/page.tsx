@@ -1,10 +1,10 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, LockKeyhole } from "lucide-react";
 import type { Metadata } from "next";
 import { BookCover } from "@/components/app/book-cover";
 import { LearningNav, Page, PageHeader } from "@/components/app/shell";
 import { Card, Empty, LinkButton } from "@/components/ui";
-import { requireParticipant } from "@/lib/dal";
-import { getBooks } from "@/lib/data";
+import { isPending, requireMember } from "@/lib/dal";
+import { getBookTeasers, getBooks } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Livres" };
 
@@ -13,8 +13,10 @@ function formatFileSize(bytes: number) {
 }
 
 export default async function BooksPage() {
-  await requireParticipant();
-  const books = await getBooks();
+  const { profile } = await requireMember();
+  // Compte non activé : la bibliothèque se consulte, les livres restent fermés.
+  const pending = isPending(profile);
+  const books = pending ? await getBookTeasers() : await getBooks();
 
   return (
     <Page>
@@ -32,10 +34,17 @@ export default async function BooksPage() {
                   <h2 className="font-semibold leading-snug text-navy">{book.title}</h2>
                   <p className="mt-1 text-xs text-muted">PDF · {formatFileSize(book.file_size)}</p>
                   {book.description && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{book.description}</p>}
-                  <LinkButton href={`/livres/${book.id}`} size="sm" variant="primary" className="mt-4">
-                    Ouvrir le livre
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </LinkButton>
+                  {pending ? (
+                    <LinkButton href="/activation" size="sm" variant="accent" className="mt-4">
+                      <LockKeyhole className="size-4" aria-hidden="true" />
+                      Activer mon compte pour lire
+                    </LinkButton>
+                  ) : (
+                    <LinkButton href={`/livres/${book.id}`} size="sm" variant="primary" className="mt-4">
+                      Ouvrir le livre
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </LinkButton>
+                  )}
                 </div>
               </Card>
             </li>

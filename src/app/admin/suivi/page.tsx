@@ -81,6 +81,7 @@ export default async function SuiviPage({ searchParams }: PageProps<"/admin/suiv
                     <p className="flex items-center gap-2 truncate text-lg font-semibold tracking-tight text-navy">
                       {p.first_name} {p.last_name}
                       {p.status === "suspended" && <Badge tone="no">Suspendu</Badge>}
+                      {p.status === "pending" && <Badge tone="accent">Non activé</Badge>}
                     </p>
                     <p className="truncate text-[13px] text-muted">{[p.institution, levelText(p)].filter(Boolean).join(" · ")}</p>
                   </div>

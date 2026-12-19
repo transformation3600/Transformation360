@@ -7,7 +7,7 @@ import { Select, TextArea } from "@/components/admin/fields";
 import { EMPTY, FormMessage, Spinner, Submit, TextField } from "@/components/form";
 import { Button, buttonClass } from "@/components/ui";
 import {
-  broadcastAction, createCodeAction, createReminderAction, createStaffAction, deleteAccountAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
+  activateAccountAction, broadcastAction, createCodeAction, createReminderAction, createStaffAction, deleteAccountAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
   nudgeAction, removeStaffAction, setStatusAction, toggleCodeAction, toggleReminderAction, toggleTrainingAction,
 } from "@/lib/actions/admin";
 import type { ActionResult } from "@/lib/types";
@@ -64,9 +64,73 @@ export function ActionButton({
   );
 }
 
-export function AccountButtons({ id, name, suspended, compact }: { id: string; name: string; suspended: boolean; compact?: boolean }) {
+/** Session à laquelle l'équipe peut rattacher un compte non activé. */
+export type CodeOption = { id: string; label: string };
+
+/** Active un compte créé sans code : l'équipe choisit la session, le compte y prend une place. */
+function ActivateButton({ id, name, codes, size, block }: { id: string; name: string; codes: CodeOption[]; size: "sm" | "md"; block?: boolean }) {
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [pending, start] = useTransition();
+  const [codeId, setCodeId] = useState(codes.length === 1 ? codes[0].id : "");
+  const [error, setError] = useState("");
+
+  const go = () =>
+    start(async () => {
+      try {
+        const r = await activateAccountAction(id, codeId);
+        if (!r.ok) return setError(r.message ?? "L’action a échoué.");
+        dialog.current?.close();
+        router.refresh();
+      } catch {
+        setError("Pas de connexion.");
+      }
+    });
+
+  return (
+    <>
+      <button type="button" onClick={() => { setError(""); dialog.current?.showModal(); }} className={buttonClass({ variant: "accent", size, block })}>
+        Activer
+      </button>
+      <dialog ref={dialog} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-card bg-surface p-6 text-left text-ink">
+        <h2 className="text-xl font-semibold tracking-tight text-navy">Activer le compte de {name} ?</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Le compte sera rattaché à la session choisie et y prendra une place. Il aura accès à toute la plateforme, comme s’il avait saisi le code.
+        </p>
+        {codes.length === 0 ? (
+          <p role="alert" className="mt-4 rounded-2xl bg-no-50 px-4 py-3 text-sm text-no">Aucune session n’a de place libre. Crée un code d’accès ou augmente ses places.</p>
+        ) : (
+          <label className="mt-4 block text-sm font-medium text-ink">
+            Session
+            <select value={codeId} onChange={(event) => setCodeId(event.target.value)} className="field mt-1.5 appearance-none">
+              <option value="">Choisir une session…</option>
+              {codes.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {error && <p role="alert" className="mt-3 text-sm text-no">{error}</p>}
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" onClick={() => dialog.current?.close()}>Annuler</Button>
+          <Button type="button" variant="accent" disabled={pending || !codeId} onClick={go}>
+            {pending && <Spinner />}
+            Activer
+          </Button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+export function AccountButtons({ id, name, suspended, pending, codes, compact }: { id: string; name: string; suspended: boolean; pending?: boolean; codes?: CodeOption[]; compact?: boolean }) {
   return (
     <div className={compact ? "flex flex-wrap gap-2 md:flex-nowrap md:justify-end" : "grid grid-cols-2 gap-2"}>
+      {pending && !suspended && (
+        <div className={compact ? undefined : "col-span-2"}>
+          <ActivateButton id={id} name={name} codes={codes ?? []} size={compact ? "sm" : "md"} block={!compact} />
+        </div>
+      )}
       <ActionButton block={!compact} size={compact ? "sm" : "md"} run={() => setStatusAction(id, suspended ? "active" : "suspended")}>
         {suspended ? "Réactiver" : "Suspendre"}
       </ActionButton>

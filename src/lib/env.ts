@@ -43,6 +43,9 @@ export const env = {
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   vapidSubject: process.env.VAPID_SUBJECT ?? "",
   cronSecret: process.env.CRON_SECRET ?? "",
+  // Numéro WhatsApp de l'équipe (chiffres, indicatif compris), proposé sur la
+  // page d'activation. TEAM_WHATSAPP permet de le changer sans toucher au code.
+  teamWhatsapp: (process.env.TEAM_WHATSAPP || "237678196007").replace(/[^0-9]/g, ""),
   isProd: isProduction,
 };
 

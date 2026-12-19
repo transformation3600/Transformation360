@@ -4,7 +4,7 @@ import { ReportActions } from "@/components/app/report-actions";
 import { FinanceNav, Page, PageHeader, Section, StepPill } from "@/components/app/shell";
 import { TxForm, TxList } from "@/components/app/tx";
 import { Card, CardTitle } from "@/components/ui";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember } from "@/lib/dal";
 import { getTransactions, totals } from "@/lib/data";
 import { addDays, capitalize, formatLong, formatShort, isIsoDate, todayWAT, weekEnd, weekOf, weekStart } from "@/lib/dates";
 import { fcfa } from "@/lib/format";
@@ -43,7 +43,7 @@ function Summary({ title, range, t }: { title: string; range: string; t: ReturnT
 }
 
 export default async function ReportingPage({ searchParams }: PageProps<"/reporting">) {
-  const [{ userId, profile }, params] = await Promise.all([requireParticipant(), searchParams]);
+  const [{ userId, profile }, params] = await Promise.all([requireMember(), searchParams]);
   const today = todayWAT();
   const date = isIsoDate(params.date) && params.date <= today ? params.date : today;
 

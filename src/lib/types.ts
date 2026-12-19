@@ -1,5 +1,5 @@
 export type Role = "participant" | "admin" | "super_admin";
-export type AccountStatus = "active" | "suspended";
+export type AccountStatus = "active" | "suspended" | "pending";
 export type Frequency = "daily" | "weekly" | "monthly";
 export type SavingsAnswer = "yes" | "free" | "no";
 export type TxKind = "in" | "out";
@@ -21,6 +21,8 @@ export type Profile = {
   reminder_evening: string | null;
   last_seen_at: string | null;
   created_at: string;
+  /** Compte non activé : date de sa demande de code à l'équipe, s'il en a fait une. */
+  code_requested_at?: string | null;
 };
 
 export type SheetAction = { label: string; done: boolean };

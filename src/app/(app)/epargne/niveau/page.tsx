@@ -3,7 +3,7 @@ import { ChooseLevelButton } from "@/components/app/savings";
 import { Page, PageHeader } from "@/components/app/shell";
 import { Card, Notice } from "@/components/ui";
 import { FREQUENCY_LABEL, LEVELS, UNIT, annualTotal, canChangeLevel, currentLevel, toSegments } from "@/lib/challenge";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember } from "@/lib/dal";
 import { getChallenge } from "@/lib/data";
 import { YEAR_END, todayWAT } from "@/lib/dates";
 import { fcfa } from "@/lib/format";
@@ -12,7 +12,7 @@ import type { Frequency } from "@/lib/types";
 export const metadata: Metadata = { title: "Choisir mon niveau" };
 
 export default async function LevelPage() {
-  await requireParticipant();
+  await requireMember();
   const { enrollments } = await getChallenge();
   const today = todayWAT();
   const level = currentLevel(toSegments(enrollments));

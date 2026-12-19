@@ -3,12 +3,12 @@ import { DeleteAccount, PasswordForm, ProfileForm } from "@/components/app/profi
 import { Page, PageHeader } from "@/components/app/shell";
 import { PushToggle } from "@/components/pwa";
 import { Card, CardTitle } from "@/components/ui";
-import { requireParticipant } from "@/lib/dal";
+import { requireMember } from "@/lib/dal";
 
 export const metadata: Metadata = { title: "Mon profil" };
 
 export default async function ProfilePage() {
-  const { profile } = await requireParticipant();
+  const { profile } = await requireMember();
   return (
     <Page>
       <PageHeader back="/plus" title="Mon" accent="profil." />

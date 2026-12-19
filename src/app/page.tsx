@@ -44,7 +44,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     redirect(`/auth/callback?code=${encodeURIComponent(params.code)}`);
   }
   const viewer = await getViewer();
-  const primary = viewer ? { href: homeFor(viewer), label: "Ouvrir mon espace" } : { href: "/inscription", label: "Créer mon compte avec mon code" };
+  const primary = viewer ? { href: homeFor(viewer), label: "Ouvrir mon espace" } : { href: "/inscription", label: "Créer mon compte" };
 
   const pill = "shrink-0 rounded-full bg-accent px-3 py-2.5 text-[13px] font-semibold text-accent-ink transition-[filter,transform] hover:brightness-95 active:scale-[0.97] sm:px-6 sm:py-3 sm:text-sm";
 
@@ -78,7 +78,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               {viewer ? "Mon espace" : "Se connecter"}
             </Link>
             <Link href={primary.href} className={`${pill} max-md:hidden`}>
-              {viewer ? "Mon espace" : "S’inscrire avec mon code"}
+              {viewer ? "Mon espace" : "Créer mon compte"}
             </Link>
             <LandingMenu
               main={[
@@ -120,7 +120,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             </p>
             <div className="relative mt-7 w-fit max-lg:order-last lg:mt-8">
               <Link href={primary.href} className="group inline-flex h-14 items-center gap-2.5 rounded-full border-2 border-accent pl-8 pr-6 text-sm font-semibold tracking-[0.01em] text-white transition-[background-color,color,transform] duration-200 hover:bg-accent hover:text-accent-ink active:scale-[0.97]">
-                <span>{viewer ? primary.label : <>Créer mon compte<span className="max-lg:hidden"> avec mon code</span></>}</span>
+                <span>{viewer ? primary.label : "Créer mon compte"}</span>
                 <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
               </Link>
               <svg viewBox="0 0 200 130" className="pointer-events-none absolute right-full top-[calc(50%-10px)] mr-3 w-[150px] max-w-none sm:hidden" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

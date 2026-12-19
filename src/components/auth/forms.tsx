@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { activateAction, confirmRegistrationAction, loginAction, registerAction, requestResetAction, resetPasswordAction } from "@/lib/actions/auth";
+import { useActionState, useState, useTransition } from "react";
+import { activateAction, confirmRegistrationAction, loginAction, redeemCodeAction, registerAction, requestCodeAction, requestResetAction, resetPasswordAction } from "@/lib/actions/auth";
 import { COUNTRIES } from "@/lib/countries";
 import { EMPTY, FormMessage, Honeypot, Submit, TextField } from "@/components/form";
 import { Turnstile } from "@/components/turnstile";
-import { Notice } from "@/components/ui";
+import { Notice, buttonClass } from "@/components/ui";
+import { cx } from "@/lib/format";
 
 type Guard = { siteKey: string; nonce?: string };
 
@@ -93,6 +94,48 @@ function CodeField({ error, defaultValue }: { error?: string; defaultValue?: str
 }
 
 /**
+ * À la création du compte, la personne dit elle-même si elle a un code : le
+ * champ n'apparaît que dans ce cas, et rien n'est choisi à sa place.
+ */
+function CodeChoice({ error, defaultValue }: { error?: string; defaultValue?: string }) {
+  const [has, setHas] = useState<"yes" | "no" | "">(defaultValue ? "yes" : "");
+  const options = [
+    { value: "yes", label: "J’ai un code" },
+    { value: "no", label: "Je n’ai pas de code" },
+  ] as const;
+  return (
+    <fieldset className="space-y-3">
+      <legend className="mb-1.5 block text-sm font-medium text-ink">As-tu un code d’accès ?</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={cx(
+              "flex h-12 cursor-pointer items-center justify-center rounded-control border px-3 text-center text-sm font-semibold transition-colors has-focus-visible:ring-2 has-focus-visible:ring-brand/40",
+              has === o.value ? "border-navy bg-navy text-white" : "border-line bg-surface text-ink hover:border-brand/40",
+            )}
+          >
+            <input type="radio" name="has_code" value={o.value} checked={has === o.value} onChange={() => setHas(o.value)} className="sr-only" />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      {has === "yes" && <CodeField error={error} defaultValue={defaultValue} />}
+      {has === "no" && (
+        <p className="text-[13px] leading-relaxed text-muted">
+          Tu pourras découvrir la plateforme. Pour l’utiliser, tu activeras ton compte plus tard avec le code remis pendant la formation.
+        </p>
+      )}
+      {has !== "yes" && error && (
+        <p role="alert" className="text-[13px] text-no">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/**
  * Inscription en deux étapes : le formulaire, puis le code reçu par mail. Le
  * compte n'est créé qu'une fois l'adresse prouvée.
  */
@@ -138,10 +181,10 @@ export function RegisterForm({ siteKey, nonce, code }: Guard & { code?: string }
   return (
     <form action={action} className="relative space-y-4" noValidate>
       <Honeypot />
-      <CodeField error={state.fields?.code} defaultValue={previous?.code ?? code} />
       <IdentityFields fields={state.fields} defaults={previous} />
       <TextField label="Adresse mail" name="email" type="email" autoComplete="email" inputMode="email" required defaultValue={previous?.email} error={state.fields?.email} hint="Tu y recevras un code pour confirmer ton inscription." />
       <TextField label="Mot de passe" name="password" type="password" autoComplete="new-password" required minLength={8} error={state.fields?.password} hint="Au moins huit caractères." />
+      <CodeChoice error={state.fields?.code} defaultValue={previous?.code || code} />
       <Turnstile siteKey={siteKey} nonce={nonce} resetKey={state} />
       {!state.ok && <FormMessage state={state} />}
       <Submit>Recevoir mon code de vérification</Submit>
@@ -161,11 +204,66 @@ export function ActivationForm({ defaults }: { defaults: { first_name?: string; 
   return (
     <form action={action} className="relative space-y-4" noValidate>
       <Honeypot />
-      <CodeField error={state.fields?.code} />
       <IdentityFields fields={state.fields} defaults={defaults} />
+      <CodeChoice error={state.fields?.code} />
+      <FormMessage state={state} />
+      <Submit>Créer mon compte</Submit>
+    </form>
+  );
+}
+
+/** Compte créé sans code : le code de formation ouvre toutes les fonctionnalités. */
+export function RedeemForm() {
+  const [state, action] = useActionState(redeemCodeAction, EMPTY);
+  return (
+    <form action={action} className="relative space-y-4" noValidate>
+      <Honeypot />
+      <CodeField error={state.fields?.code} />
       <FormMessage state={state} />
       <Submit>Activer mon compte</Submit>
     </form>
+  );
+}
+
+/**
+ * « Je n'ai pas de code » : la demande part à l'équipe, qui rappelle la personne
+ * pour l'inscrire à une formation ou activer son compte.
+ */
+export function CodeRequest({ requested, whatsappUrl }: { requested: boolean; whatsappUrl?: string }) {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const sent = requested || result?.ok;
+
+  const ask = () =>
+    start(async () => {
+      try {
+        const r = await requestCodeAction();
+        setResult({ ok: r.ok, text: r.message ?? "" });
+      } catch {
+        setResult({ ok: false, text: "Pas de connexion. Réessaie dans un instant." });
+      }
+    });
+
+  return (
+    <section className="rounded-card border border-line/60 bg-surface p-5">
+      <h2 className="text-[17px] font-semibold tracking-tight text-navy">Je n’ai pas de code</h2>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted">
+        Le code est remis aux participants des sessions de formation TRANSFORMATION 360. Préviens l’équipe : elle te contactera sur ton numéro WhatsApp ou par mail.
+      </p>
+      {sent ? (
+        <Notice tone="ok" className="mt-4">{result?.text || "Ta demande a bien été envoyée. L’équipe te contactera."}</Notice>
+      ) : (
+        <button type="button" onClick={ask} disabled={pending} className={cx(buttonClass({ variant: "soft", block: true }), "mt-4")}>
+          {pending ? "Envoi…" : "Demander un code à l’équipe"}
+        </button>
+      )}
+      {result && !result.ok && <Notice tone="no" className="mt-3">{result.text}</Notice>}
+      {whatsappUrl && (
+        <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={cx(buttonClass({ variant: "outline", block: true }), "mt-2")}>
+          Écrire à l’équipe sur WhatsApp
+        </a>
+      )}
+    </section>
   );
 }
 

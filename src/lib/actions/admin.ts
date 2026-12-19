@@ -2,7 +2,7 @@
 
 import { randomBytes, randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { sendAdminEmailRecoveryNotice, sendNudgeEmail, sendStaffInviteEmail } from "@/lib/brevo";
+import { sendAdminEmailRecoveryNotice, sendNudgeEmail, sendStaffInviteEmail, sendWelcomeEmail } from "@/lib/brevo";
 import { requireAdmin, requireSuperAdmin } from "@/lib/dal";
 import { GENERIC_ERROR, dbMessage } from "@/lib/errors";
 import { broadcast } from "@/lib/messaging";
@@ -77,6 +77,22 @@ export async function setStatusAction(userId: string, status: "active" | "suspen
   await createAdminClient().auth.admin.updateUserById(userId, { ban_duration: status === "suspended" ? "876000h" : "none" });
   revalidatePath("/admin", "layout");
   return { ok: true };
+}
+
+/** Active un compte créé sans code en le rattachant à une session (code perdu, inscription tardive). */
+export async function activateAccountAction(userId: string, codeId: string): Promise<ActionResult> {
+  await requireAdmin();
+  if (!isUuid(userId)) return BAD;
+  if (!isUuid(codeId)) return { ok: false, message: "Choisis la session à laquelle rattacher ce compte." };
+  const supabase = await createClient();
+  // La fonction SQL revérifie les droits, verrouille les places et journalise.
+  const { error } = await supabase.rpc("admin_activate_account", { p_user: userId, p_code_id: codeId });
+  if (error) return { ok: false, message: dbMessage(error) };
+
+  const { data: target } = await createAdminClient().from("profiles").select("email, first_name").eq("id", userId).maybeSingle();
+  if (target) await sendWelcomeEmail(target.email, target.first_name);
+  revalidatePath("/admin", "layout");
+  return { ok: true, message: "Compte activé." };
 }
 
 export async function deleteAccountAction(userId: string): Promise<ActionResult> {
