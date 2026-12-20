@@ -95,6 +95,26 @@ export async function activateAccountAction(userId: string, codeId: string): Pro
   return { ok: true, message: "Compte activé." };
 }
 
+/** Suite donnée à une demande de code : l'équipe a pris contact, ou classe la demande. */
+export async function resolveCodeRequestAction(userId: string, outcome: "contacted" | "declined"): Promise<ActionResult> {
+  const me = await requireAdmin();
+  if (!isUuid(userId) || (outcome !== "contacted" && outcome !== "declined")) return BAD;
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("profiles")
+    .update({ code_request_status: outcome })
+    .eq("id", userId)
+    .eq("role", "participant")
+    .eq("status", "pending")
+    .not("code_requested_at", "is", null)
+    .select("id");
+  if (error) return { ok: false, message: GENERIC_ERROR };
+  if (!data?.length) return { ok: false, message: "Cette demande n’existe plus." };
+  await admin.rpc("write_audit", { p_actor: me.userId, p_action: `account.code_request_${outcome}`, p_target: userId, p_meta: {} });
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
 export async function deleteAccountAction(userId: string): Promise<ActionResult> {
   const me = await requireAdmin();
   if (!isUuid(userId) || userId === me.userId) return BAD;

@@ -9,12 +9,19 @@ export async function getParticipants(): Promise<AdminParticipant[]> {
   return ((data ?? []) as AdminParticipant[]).map((p) => ({ ...p, savings_total: Number(p.savings_total) }));
 }
 
-/** Comptes non activés ayant demandé un code à l'équipe : identifiant → date de la demande. */
-export async function getCodeRequests(): Promise<Map<string, string>> {
+export type CodeRequest = { at: string; status: "contacted" | "declined" | null };
+
+/** Comptes non activés ayant demandé un code à l'équipe : identifiant → date et suite donnée. */
+export async function getCodeRequests(): Promise<Map<string, CodeRequest>> {
   const supabase = await createClient();
-  const { data } = await supabase.from("profiles").select("id, code_requested_at").eq("status", "pending").not("code_requested_at", "is", null);
-  return new Map((data ?? []).map((r) => [r.id as string, r.code_requested_at as string]));
+  const { data, error } = await supabase.from("profiles").select("id, code_requested_at, code_request_status").eq("status", "pending").not("code_requested_at", "is", null);
+  if (error) console.error("Could not load the access code requests.", error);
+  return new Map((data ?? []).map((r) => [r.id as string, { at: r.code_requested_at as string, status: (r.code_request_status ?? null) as CodeRequest["status"] }]));
 }
+
+/** Libellé d'une demande de code pour les listes de comptes, ou null s'il n'y en a pas. */
+export const requestLabel = (request: CodeRequest | undefined) =>
+  !request ? null : request.status === "contacted" ? "Contacté pour un code" : request.status === "declined" ? "Demande classée" : "Demande un code";
 
 /** Sessions où il reste une place, pour y rattacher un compte non activé. */
 export const codeOptions = (codes: Code[]) =>

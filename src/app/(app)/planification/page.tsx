@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { MonthPlanForm, ReviewForm, WeekPlanForm } from "@/components/app/planning-forms";
 import { Page, PageHeader, Stepper } from "@/components/app/shell";
 import { LinkButton, Notice, Segmented } from "@/components/ui";
-import { requireMember } from "@/lib/dal";
+import { isPending, requireMember } from "@/lib/dal";
 import { capitalize, formatShort, isLastDayOfMonth, monthName, monthOf, todayWAT, weekEnd, weekOf, weekStart } from "@/lib/dates";
+import { DEMO_MONTH_PLAN, DEMO_WEEK_PLAN } from "@/lib/demo";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Planification" };
@@ -14,7 +15,7 @@ const clamp = (raw: unknown, min: number, max: number, fallback: number) => {
 };
 
 export default async function PlanningPage({ searchParams }: PageProps<"/planification">) {
-  const [, params] = await Promise.all([requireMember(), searchParams]);
+  const [{ profile }, params] = await Promise.all([requireMember(), searchParams]);
   const today = todayWAT();
   const view = params.vue === "mois" ? "mois" : "semaine";
   const mode = params.mode === "bilan" ? "bilan" : "plan";
@@ -24,7 +25,9 @@ export default async function PlanningPage({ searchParams }: PageProps<"/planifi
 
   const supabase = await createClient();
   const table = view === "semaine" ? "weekly_plans" : "monthly_plans";
-  const { data: row } = await supabase.from(table).select("*").eq(view === "semaine" ? "week" : "month", n).maybeSingle();
+  const { data: saved } = await supabase.from(table).select("*").eq(view === "semaine" ? "week" : "month", n).maybeSingle();
+  // Compte non activé : une planification d'exemple, pour montrer à quoi sert la page.
+  const row = isPending(profile) ? ((view === "semaine" ? DEMO_WEEK_PLAN : DEMO_MONTH_PLAN) as unknown as typeof saved) : saved;
   const review = {
     review_feeling: row?.review_feeling ?? "", review_learned: row?.review_learned ?? "",
     review_achievement: row?.review_achievement ?? null, review_lessons: row?.review_lessons ?? "",

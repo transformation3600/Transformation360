@@ -31,7 +31,7 @@ export default async function Page() {
           <RedeemForm />
         </div>
         <div className="mt-8">
-          <CodeRequest requested={Boolean(viewer.profile.code_requested_at)} whatsappUrl={whatsappUrl} />
+          <CodeRequest requested={Boolean(viewer.profile.code_requested_at) && viewer.profile.code_request_status !== "declined"} whatsappUrl={whatsappUrl} />
         </div>
         <LinkButton href="/aujourdhui" variant="ghost" size="sm" block className="mt-6">
           Continuer à découvrir la plateforme

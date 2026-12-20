@@ -315,7 +315,7 @@ export async function requestCodeAction(): Promise<ActionResult> {
   const admin = createAdminClient();
   const { error } = await admin
     .from("profiles")
-    .update({ code_requested_at: new Date().toISOString() })
+    .update({ code_requested_at: new Date().toISOString(), code_request_status: null })
     .eq("id", viewer.userId)
     .eq("status", "pending");
   if (error) {
@@ -323,12 +323,22 @@ export async function requestCodeAction(): Promise<ActionResult> {
     return { ok: false, message: GENERIC_ERROR };
   }
 
+  // Le mail part avant de répondre, et son résultat est écrit au journal : la
+  // demande est de toute façon visible sur le tableau de bord de l'équipe, mais
+  // on doit pouvoir vérifier que les administrateurs ont bien été prévenus.
   const p = viewer.profile;
-  after(async () => {
-    const { data: team } = await admin.from("profiles").select("email").in("role", ["admin", "super_admin"]).eq("status", "active");
-    const person = { id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, whatsapp: p.whatsapp, place: [p.city, p.country].filter(Boolean).join(", ") };
-    await Promise.all((team ?? []).map((member) => sendCodeRequestEmail(member.email, person)));
+  const person = { id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, whatsapp: p.whatsapp, place: [p.city, p.country].filter(Boolean).join(", ") };
+  const { data: team, error: teamError } = await admin.from("profiles").select("email").in("role", ["admin", "super_admin"]).eq("status", "active");
+  if (teamError) console.error("Could not list the admins to notify about an access code request.", teamError);
+  const sent = isMailConfigured() ? await Promise.all((team ?? []).map((member) => sendCodeRequestEmail(member.email, person))) : [];
+  const mailed = sent.filter(Boolean).length;
+  if (mailed < (team?.length ?? 0) || mailed === 0) {
+    console.error("Access code request: some admins could not be emailed.", { admins: team?.length ?? 0, mailed, mailConfigured: isMailConfigured() });
+  }
+  const { error: auditError } = await admin.rpc("write_audit", {
+    p_actor: viewer.userId, p_action: "account.code_request", p_target: viewer.userId, p_meta: { admins: team?.length ?? 0, mailed },
   });
+  if (auditError) console.error("Access code request could not be audited.", auditError);
   revalidatePath("/activation");
   return { ok: true, message: "Demande envoyée. L’équipe TRANSFORMATION 360 te contactera." };
 }

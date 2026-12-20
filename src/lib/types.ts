@@ -23,6 +23,8 @@ export type Profile = {
   created_at: string;
   /** Compte non activé : date de sa demande de code à l'équipe, s'il en a fait une. */
   code_requested_at?: string | null;
+  /** Suite donnée par l'équipe : vide tant que la demande attend. */
+  code_request_status?: "contacted" | "declined" | null;
 };
 
 export type SheetAction = { label: string; done: boolean };

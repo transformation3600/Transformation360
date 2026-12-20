@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AccountsTable } from "@/components/admin/accounts-table";
 import { AdminTitle } from "@/components/admin/title";
 import { Empty } from "@/components/ui";
-import { codeOptions, getCodeRequests, getCodes, getParticipants } from "@/lib/admin-data";
+import { codeOptions, getCodeRequests, getCodes, getParticipants, requestLabel } from "@/lib/admin-data";
 import { requireAdmin } from "@/lib/dal";
 import { dateOfTimestamp, formatMedium } from "@/lib/dates";
 
@@ -35,7 +35,7 @@ export default async function AccountsPage() {
               joined: formatMedium(dateOfTimestamp(p.created_at)),
               suspended: p.status === "suspended",
               pending: p.status === "pending",
-              requested: requests.has(p.id),
+              request: requestLabel(requests.get(p.id)),
             }))}
           />
         </div>

@@ -1,7 +1,7 @@
 import { BookOpen, GraduationCap, KeyRound, LockKeyhole, PiggyBank, Send, UserCheck, UserPlus, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { NudgeButton } from "@/components/admin/actions";
+import { CodeRequestButtons, NudgeButton } from "@/components/admin/actions";
 import { AdminTitle } from "@/components/admin/title";
 import { Badge, Card, CardTitle, Empty, LinkButton } from "@/components/ui";
 import { getCodeRequests, getParticipants } from "@/lib/admin-data";
@@ -36,7 +36,9 @@ export default async function AdminHome() {
   const today = todayWAT();
   // Comptes créés sans code : ceux qui demandent un code passent en premier.
   const notActivated = people.filter((p) => p.status === "pending");
-  const asking = notActivated.filter((p) => requests.has(p.id));
+  const asking = notActivated
+    .filter((p) => requests.get(p.id)?.status === null)
+    .sort((a, b) => (requests.get(a.id)!.at < requests.get(b.id)!.at ? 1 : -1));
   const active = people.filter((p) => p.status === "active");
   const weekAgo = addDays(today, -6);
   const seenToday = active.filter((p) => p.last_seen_at && dateOfTimestamp(p.last_seen_at) === today).length;
@@ -77,20 +79,20 @@ export default async function AdminHome() {
             <CardTitle action={<Badge tone="accent">{notActivated.length}</Badge>}>Comptes non activés</CardTitle>
             <p className="-mt-2 text-sm leading-relaxed text-muted">
               Créés sans code d’accès : ils découvrent la plateforme sans pouvoir l’utiliser.{" "}
-              {asking.length > 0 ? `${asking.length} ${asking.length > 1 ? "demandent" : "demande"} un code.` : "Aucun n’a demandé de code pour l’instant."}
+              {asking.length > 0 ? `${asking.length} ${asking.length > 1 ? "demandent" : "demande"} un code et ${asking.length > 1 ? "attendent" : "attend"} ta réponse.` : "Aucune demande de code en attente."}
             </p>
             {asking.length > 0 && (
               <ul className="mt-4 divide-y divide-line">
-                {asking.slice(0, 8).map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                {asking.slice(0, 12).map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
                     <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-50 text-accent-deep">
                       <LockKeyhole className="size-4" />
                     </span>
                     <div className="min-w-0 flex-1">
                       <Link href={`/admin/suivi/${p.id}`} className="block truncate font-semibold underline-offset-4 hover:underline">{p.first_name} {p.last_name}</Link>
-                      <p className="truncate text-[13px] text-muted tnum">{p.whatsapp} · {[p.city, p.country].filter(Boolean).join(", ")}</p>
+                      <p className="truncate text-[13px] text-muted tnum">{p.whatsapp} · {[p.city, p.country].filter(Boolean).join(", ")} · demandé {seenLabel(requests.get(p.id)!.at).replace(/^vu /i, "")}</p>
                     </div>
-                    <LinkButton href={`/admin/suivi/${p.id}`} size="sm" variant="soft">Voir</LinkButton>
+                    <CodeRequestButtons id={p.id} />
                   </li>
                 ))}
               </ul>

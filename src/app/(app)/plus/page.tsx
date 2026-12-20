@@ -4,15 +4,17 @@ import Link from "next/link";
 import { Page, PageHeader } from "@/components/app/shell";
 import { Button, Card, CardTitle, Empty } from "@/components/ui";
 import { logoutAction } from "@/lib/actions/auth";
-import { requireMember } from "@/lib/dal";
-import { getLeaderboard } from "@/lib/data";
+import { isPending, requireMember } from "@/lib/dal";
+import { getLeaderboard, getLeaderboardPreview } from "@/lib/data";
 import { cx, initials } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Classement et profil" };
 
 export default async function PlusPage() {
   const { profile } = await requireMember();
-  const board = await getLeaderboard();
+  // Compte non activé : il voit les rangs, pas qui les occupe.
+  const pending = isPending(profile);
+  const board = pending ? await getLeaderboardPreview() : await getLeaderboard();
   const me = board.find((r) => r.is_me);
 
   return (
@@ -38,7 +40,10 @@ export default async function PlusPage() {
 
         <Card>
           <CardTitle>Classement général</CardTitle>
-          <p className="-mt-2 mb-4 text-sm text-muted">Le score combine la régularité des fiches remplies et celle de l’épargne.</p>
+          <p className="-mt-2 mb-4 text-sm text-muted">
+            Le score combine la régularité des fiches remplies et celle de l’épargne.
+            {pending && " Les noms sont masqués tant que ton compte n’est pas activé."}
+          </p>
           {board.length === 0 ? (
             <Empty title="Le classement arrive.">Il se remplit dès les premières fiches.</Empty>
           ) : (
@@ -48,7 +53,14 @@ export default async function PlusPage() {
                   <span className={cx("grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold tnum", r.rank <= 3 ? "bg-accent text-accent-ink" : "bg-paper text-muted")}>{r.rank}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold leading-snug">
-                      {r.display_name}
+                      {pending ? (
+                        <>
+                          <span aria-hidden="true" className="inline-block h-3 rounded-full bg-line align-middle" style={{ width: `${5 + ((i * 7) % 5)}rem` }} />
+                          <span className="sr-only">Nom masqué</span>
+                        </>
+                      ) : (
+                        r.display_name
+                      )}
                       {r.is_me && <span className="font-normal text-muted"> (toi)</span>}
                     </p>
                     <p className="text-xs text-muted tnum">Fiches {r.sheets_pct} % · Épargne {r.savings_pct} %</p>

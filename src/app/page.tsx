@@ -31,8 +31,8 @@ const TOOLS: Array<{ n: string; title: string; text: string; thumb?: StaticImage
 
 const STEPS = [
   { title: "Suis la formation TRANSFORMATION 360.", text: "Sept modules, dont la planification et les finances personnelles." },
-  { title: "Reçois le code d’accès de ta session.", text: "Il t’est remis pendant la formation." },
-  { title: "Crée ton compte en deux minutes.", text: "Ton code l’active tout de suite." },
+  { title: "Crée ton compte en deux minutes.", text: "Avec ou sans code : sans code, tu découvres d’abord la plateforme." },
+  { title: "Active ton compte avec ton code d’accès.", text: "Il t’est remis pendant la formation et ouvre tous les outils." },
 ];
 
 const CONTACT_EMAIL = "douanlarodrigue913@gmail.com";
@@ -297,7 +297,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <h2 className={`${h2} !text-white`}>
               Comment&nbsp;y <span className="font-serif text-[1.12em] font-normal italic tracking-[-0.01em] text-accent">accéder ?</span>
             </h2>
-            <p className="mt-4 text-pretty text-white/70">TRANSFORMATION 360, ta plateforme de productivité maximale, s’ouvre avec le code remis pendant la formation.</p>
+            <p className="mt-4 text-pretty text-white/70">TRANSFORMATION 360, ta plateforme de productivité maximale, se découvre librement et s’active avec le code remis pendant la formation.</p>
           </div>
 
           <ol className="relative mt-12 grid gap-x-10 lg:grid-cols-3">

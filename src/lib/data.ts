@@ -1,5 +1,7 @@
 import "server-only";
-import { addDays } from "@/lib/dates";
+import { getViewer } from "@/lib/dal";
+import { addDays, todayWAT } from "@/lib/dates";
+import { demoChallenge, demoSheet, demoSheetDates, demoStats, demoStreak, demoTransactions } from "@/lib/demo";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +33,17 @@ type RawSheet = {
   }>;
 };
 
+/**
+ * Compte non activé : la RLS ne lui livre rien, on lui montre donc des données
+ * d'exemple (lib/demo.ts) pour qu'il voie la plateforme telle qu'elle vit.
+ */
+const isDemo = async () => {
+  const profile = (await getViewer())?.profile;
+  return profile?.role === "participant" && profile.status === "pending";
+};
+
 export async function getSheet(date: string): Promise<Sheet | null> {
+  if (await isDemo()) return demoSheet(todayWAT(), date);
   const supabase = await createClient();
   const { data } = await supabase
     .from("daily_sheets")
@@ -63,12 +75,14 @@ export const dayAverage = (objectives: SheetObjective[]): number | null => {
 
 /** Dates (parmi un intervalle) où une fiche du jour existe. */
 export async function getSheetDates(from: string, to: string): Promise<Set<string>> {
+  if (await isDemo()) return demoSheetDates(todayWAT(), from, to);
   const supabase = await createClient();
   const { data } = await supabase.from("daily_sheets").select("sheet_date").gte("sheet_date", from).lte("sheet_date", to);
   return new Set((data ?? []).map((r) => r.sheet_date as string));
 }
 
 export async function getTransactions(from: string, to: string): Promise<Transaction[]> {
+  if (await isDemo()) return demoTransactions(todayWAT(), from, to);
   const supabase = await createClient();
   const { data } = await supabase
     .from("transactions")
@@ -94,6 +108,7 @@ export function totals(list: Transaction[]) {
 }
 
 export async function getChallenge(): Promise<{ enrollments: Enrollment[]; entries: SavingsEntry[] }> {
+  if (await isDemo()) return demoChallenge(todayWAT());
   const supabase = await createClient();
   const [e, s] = await Promise.all([
     supabase.from("challenge_enrollments").select("id, frequency, base_amount, effective_from, is_initial, created_at"),
@@ -105,6 +120,7 @@ export async function getChallenge(): Promise<{ enrollments: Enrollment[]; entri
 const NO_STATS: Stats = { sheets_filled: 0, sheets_days: 1, sheets_pct: 0, savings_ok: 0, savings_due: 0, savings_pct: 0, savings_total: 0, score: 0 };
 
 export async function getMyStats(): Promise<Stats> {
+  if (await isDemo()) return demoStats(todayWAT());
   const supabase = await createClient();
   const { data } = await supabase.rpc("my_stats");
   const row = Array.isArray(data) ? data[0] : data;
@@ -113,6 +129,7 @@ export async function getMyStats(): Promise<Stats> {
 
 /** Nombre de jours de suite avec une fiche remplie (la série tient jusqu'à ce soir). */
 export async function getStreak(today: string): Promise<number> {
+  if (await isDemo()) return demoStreak();
   const supabase = await createClient();
   const { data } = await supabase
     .from("daily_sheets")
@@ -135,6 +152,16 @@ export async function getLeaderboard(): Promise<LeaderRow[]> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("leaderboard");
   return (data ?? []) as LeaderRow[];
+}
+
+/**
+ * Classement d'un compte non activé : les rangs et les scores, sans aucun nom.
+ * La base ne renvoie pas les noms, ils ne sont donc pas seulement cachés à l'écran.
+ */
+export async function getLeaderboardPreview(): Promise<LeaderRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("leaderboard_preview");
+  return ((data ?? []) as Array<Omit<LeaderRow, "display_name" | "is_me">>).map((r) => ({ ...r, display_name: "", is_me: false }));
 }
 
 const TRAINING = "id, title, description, is_published, created_at, videos:training_videos(id, title, youtube_id, position)";

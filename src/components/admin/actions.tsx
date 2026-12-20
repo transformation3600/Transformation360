@@ -8,7 +8,7 @@ import { EMPTY, FormMessage, Spinner, Submit, TextField } from "@/components/for
 import { Button, buttonClass } from "@/components/ui";
 import {
   activateAccountAction, broadcastAction, createCodeAction, createReminderAction, createStaffAction, deleteAccountAction, deleteReminderAction, deleteTrainingAction, liftBanAction, recoverStaffEmailAction,
-  nudgeAction, removeStaffAction, setStatusAction, toggleCodeAction, toggleReminderAction, toggleTrainingAction,
+  nudgeAction, removeStaffAction, resolveCodeRequestAction, setStatusAction, toggleCodeAction, toggleReminderAction, toggleTrainingAction,
 } from "@/lib/actions/admin";
 import type { ActionResult } from "@/lib/types";
 
@@ -143,6 +143,16 @@ export function AccountButtons({ id, name, suspended, pending, codes, compact }:
       >
         Supprimer
       </ActionButton>
+    </div>
+  );
+}
+
+/** Suite donnée à une demande de code en attente. */
+export function CodeRequestButtons({ id }: { id: string }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <ActionButton variant="soft" run={() => resolveCodeRequestAction(id, "contacted")}>Contacté</ActionButton>
+      <ActionButton variant="outline" run={() => resolveCodeRequestAction(id, "declined")}>Classer</ActionButton>
     </div>
   );
 }

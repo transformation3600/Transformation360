@@ -13,8 +13,8 @@ export function ActivationBanner() {
       <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 py-3 sm:px-6 lg:max-w-3xl">
         <LockKeyhole className="size-5 shrink-0 text-accent-deep" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-[13px] leading-snug text-accent-deep">
-          <strong className="font-semibold">Compte non activé.</strong> <span className="max-sm:hidden">Tu découvres la plateforme : saisis ton code de formation pour l’utiliser.</span>
-          <span className="sm:hidden">Saisis ton code pour utiliser la plateforme.</span>
+          <strong className="font-semibold">Compte non activé.</strong> <span className="max-sm:hidden">Ce que tu vois est un exemple : saisis ton code de formation pour utiliser la plateforme.</span>
+          <span className="sm:hidden">Ce que tu vois est un exemple.</span>
         </p>
         <Link href="/activation" className={buttonClass({ variant: "accent", size: "sm" })}>
           Activer mon compte

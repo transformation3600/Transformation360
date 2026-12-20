@@ -2,9 +2,9 @@ import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AccountButtons, NudgeButton } from "@/components/admin/actions";
+import { AccountButtons, CodeRequestButtons, NudgeButton } from "@/components/admin/actions";
 import { Badge, Card, CardTitle, Notice, Stat } from "@/components/ui";
-import { codeOptions, getCodeRequests, getCodes, getParticipants } from "@/lib/admin-data";
+import { type CodeRequest, codeOptions, getCodeRequests, getCodes, getParticipants } from "@/lib/admin-data";
 import { levelText } from "@/lib/admin-filters";
 import { requireAdmin } from "@/lib/dal";
 import { dateOfTimestamp, formatMedium, formatShort, seenLabel } from "@/lib/dates";
@@ -22,8 +22,8 @@ export default async function ParticipantPage({ params }: PageProps<"/admin/suiv
   if (!p) notFound();
 
   const pending = p.status === "pending";
-  const [codes, requests] = pending ? await Promise.all([getCodes(), getCodeRequests()]) : [[], new Map<string, string>()];
-  const requestedAt = requests.get(p.id);
+  const [codes, requests] = pending ? await Promise.all([getCodes(), getCodeRequests()]) : [[], new Map<string, CodeRequest>()];
+  const request = requests.get(p.id);
 
   const supabase = await createClient();
   const { data } = await supabase.rpc("admin_participant_timeline", { p_user: id });
@@ -82,9 +82,10 @@ export default async function ParticipantPage({ params }: PageProps<"/admin/suiv
           {p.status === "active" && <NudgeButton id={p.id} />}
           {pending && (
             <p className="text-sm leading-relaxed text-muted">
-              {requestedAt ? `Ce participant a demandé un code le ${formatMedium(dateOfTimestamp(requestedAt))}. ` : ""}Compte créé sans code : active-le pour le rattacher à une session.
+              {request ? `Ce participant a demandé un code le ${formatMedium(dateOfTimestamp(request.at))}${request.status === "contacted" ? " : il a été contacté" : request.status === "declined" ? " : la demande a été classée" : ""}. ` : ""}Compte créé sans code : active-le pour le rattacher à une session.
             </p>
           )}
+          {pending && request && !request.status && <CodeRequestButtons id={p.id} />}
           <AccountButtons id={p.id} name={`${p.first_name} ${p.last_name}`} suspended={p.status === "suspended"} pending={pending} codes={codeOptions(codes)} />
         </Card>
       </div>

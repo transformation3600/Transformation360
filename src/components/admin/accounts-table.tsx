@@ -19,8 +19,8 @@ export type AccountRow = {
   suspended: boolean;
   /** Compte créé sans code d'accès, pas encore activé. */
   pending: boolean;
-  /** Le participant a demandé un code à l'équipe. */
-  requested: boolean;
+  /** Demande de code à l'équipe : son état, ou null s'il n'y en a pas. */
+  request: string | null;
 };
 
 const STATUSES = [
@@ -110,7 +110,7 @@ export function AccountsTable({ rows, codes }: { rows: AccountRow[]; codes: Code
                 </td>
                 <td className="mt-2.5 block md:mt-0 md:table-cell md:px-3 md:py-3.5 md:align-top">
                   <Badge tone={row.suspended ? "no" : row.pending ? "accent" : "ok"}>{row.suspended ? "Suspendu" : row.pending ? "Non activé" : "Actif"}</Badge>
-                  {row.pending && row.requested && <p className="mt-1.5 text-xs font-medium text-accent-deep">Demande un code</p>}
+                  {row.pending && row.request && <p className="mt-1.5 text-xs font-medium text-accent-deep">{row.request}</p>}
                 </td>
                 <td className="mt-3 block md:mt-0 md:table-cell md:px-4 md:py-3 md:align-top">
                   <AccountButtons compact id={row.id} name={row.name} suspended={row.suspended} pending={row.pending} codes={codes} />
