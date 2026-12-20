@@ -21,7 +21,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!UUID.test(id) || !env.supabaseServiceKey) return missing();
 
-  const { data: video } = await createAdminClient()
+  const { data: video, error } = await createAdminClient()
     .from("training_videos")
     .select("youtube_id, trainings!inner(is_published)")
     .eq("training_id", id)
@@ -29,6 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     .order("position", { ascending: true })
     .limit(1)
     .maybeSingle();
+  if (error) console.error("Could not load a training thumbnail.", error);
   if (!video) return missing();
 
   try {

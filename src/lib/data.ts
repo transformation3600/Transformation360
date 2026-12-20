@@ -187,11 +187,13 @@ export type TrainingTeaser = { id: string; title: string; description: string | 
 
 export async function getTrainingTeasers(): Promise<TrainingTeaser[]> {
   if (!env.supabaseServiceKey) return [];
-  const { data } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("trainings")
     .select("id, title, description, created_at, videos:training_videos(id)")
     .eq("is_published", true)
     .order("created_at", { ascending: false });
+  // Une page vide ne doit jamais cacher une lecture refusée.
+  if (error) console.error("Could not load the training catalogue for a pending account.", error);
   return ((data ?? []) as Array<Omit<TrainingTeaser, "videos"> & { videos: unknown[] | null }>)
     .map((t) => ({ id: t.id, title: t.title, description: t.description, created_at: t.created_at, videos: t.videos?.length ?? 0 }))
     .filter((t) => t.videos > 0);
@@ -199,11 +201,12 @@ export async function getTrainingTeasers(): Promise<TrainingTeaser[]> {
 
 export async function getBookTeasers(): Promise<Book[]> {
   if (!env.supabaseServiceKey) return [];
-  const { data } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("books")
     .select("id, title, description, cover_object_key, file_size, is_published, created_at")
     .eq("is_published", true)
     .order("created_at", { ascending: false });
+  if (error) console.error("Could not load the book catalogue for a pending account.", error);
   return (data ?? []) as Book[];
 }
 
