@@ -13,7 +13,7 @@ import { fingerprint } from "@/lib/ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/types";
-import { activationSchema, codeSchema, emailSchema, fieldErrors, loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
+import { activationSchema, cleanText, codeSchema, emailSchema, fieldErrors, loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
 
 const TOO_MANY = "Trop de tentatives. Patiente quelques minutes avant de réessayer.";
 const ROBOT = "La vérification anti-robot a échoué. Recharge la page et réessaie.";
@@ -49,6 +49,38 @@ function codeChoiceError(form: FormData): string | null {
 // ---------------------------------------------------------------------------
 const CODE_NOT_SENT = "Le code de vérification n’a pas pu être envoyé. Vérifie l’adresse mail et réessaie dans un instant.";
 
+/**
+ * « Je suis élève ou étudiant » : établissement, niveau et filière sont réunis
+ * dans le champ « institution » du profil (« Lycée X · Terminale · Série D »).
+ * Case décochée : le champ est vidé, quoi que contienne le formulaire.
+ */
+// 150 + 60 + 100 et deux séparateurs : tient dans les 320 caractères du profil.
+const STUDENT = { school: 150, level: 60, field: 100 } as const;
+
+function studentErrors(form: FormData): Record<string, string> {
+  if (form.get("is_student") !== "on") {
+    form.set("institution", "");
+    return {};
+  }
+  const read = (key: keyof typeof STUDENT) => cleanText(String(form.get(key) ?? "")).replace(/\s+/g, " ").trim();
+  const school = read("school");
+  const level = read("level");
+  const field = read("field");
+  const errors: Record<string, string> = {};
+  if (!school) errors.school = "Indique ton établissement.";
+  else if (school.length > STUDENT.school) errors.school = `${STUDENT.school} caractères au plus.`;
+  if (!level) errors.level = "Indique ton niveau.";
+  else if (level.length > STUDENT.level) errors.level = `${STUDENT.level} caractères au plus.`;
+  if (field.length > STUDENT.field) errors.field = `${STUDENT.field} caractères au plus.`;
+  form.set("institution", [school, level, field].filter(Boolean).join(" · "));
+  return errors;
+}
+
+const studentValues = (form: FormData): Record<string, string> =>
+  form.get("is_student") === "on"
+    ? { is_student: "on", school: String(form.get("school") ?? ""), level: String(form.get("level") ?? ""), field: String(form.get("field") ?? "") }
+    : {};
+
 export async function registerAction(_: ActionResult, form: FormData): Promise<ActionResult> {
   if (!isSupabaseConfigured()) return { ok: false, message: NOT_READY };
   const blocked = await botCheck(form, "register");
@@ -57,9 +89,10 @@ export async function registerAction(_: ActionResult, form: FormData): Promise<A
   if (!(await rateLimit("register", 8, 3600))) return { ok: false, message: TOO_MANY };
 
   const choiceError = codeChoiceError(form);
+  const student = studentErrors(form);
   const parsed = registerSchema.safeParse(pick(form, [...IDENTITY, "email", "password"]));
-  if (!parsed.success || choiceError) {
-    return { ok: false, fields: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...(choiceError ? { code: choiceError } : {}) } };
+  if (!parsed.success || choiceError || Object.keys(student).length > 0) {
+    return { ok: false, fields: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...student, ...(choiceError ? { code: choiceError } : {}) } };
   }
   const v = parsed.data;
   if (!isMailConfigured()) {
@@ -111,6 +144,7 @@ export async function registerAction(_: ActionResult, form: FormData): Promise<A
     values: {
       email: v.email, code: v.code, first_name: v.first_name, last_name: v.last_name,
       whatsapp: v.whatsapp, country: v.country, city: v.city, institution: v.institution,
+      ...studentValues(form),
     },
   };
 }
@@ -248,9 +282,10 @@ export async function activateAction(_: ActionResult, form: FormData): Promise<A
   if (!(await rateLimit("activate", 8, 3600))) return { ok: false, message: TOO_MANY };
 
   const choiceError = codeChoiceError(form);
+  const student = studentErrors(form);
   const parsed = activationSchema.safeParse(pick(form, IDENTITY));
-  if (!parsed.success || choiceError) {
-    return { ok: false, fields: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...(choiceError ? { code: choiceError } : {}) } };
+  if (!parsed.success || choiceError || Object.keys(student).length > 0) {
+    return { ok: false, fields: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...student, ...(choiceError ? { code: choiceError } : {}) } };
   }
   const v = parsed.data;
 

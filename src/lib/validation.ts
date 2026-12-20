@@ -48,7 +48,7 @@ const identity = {
   whatsapp: whatsappSchema,
   country: required(60, "Indique ton pays."),
   city: text(80),
-  institution: text(160),
+  institution: text(320),
 };
 
 // Le code est facultatif à la création : sans lui, le compte reste à activer.

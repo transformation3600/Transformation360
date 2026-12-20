@@ -30,7 +30,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
           </div>
           <TextField label="Ville" name="city" defaultValue={profile.city ?? ""} maxLength={80} error={f?.city} />
         </div>
-        <TextField label="Établissement et classe ou filière" name="institution" defaultValue={profile.institution ?? ""} maxLength={160} placeholder="Facultatif" error={f?.institution} />
+        <TextField label="Établissement et classe ou filière" name="institution" defaultValue={profile.institution ?? ""} maxLength={320} placeholder="Facultatif" error={f?.institution} />
         <p className="text-[13px] text-muted">Adresse mail de connexion : <strong className="font-semibold text-ink">{profile.email}</strong></p>
       </Card>
 

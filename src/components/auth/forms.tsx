@@ -31,7 +31,34 @@ export function LoginForm({ next, siteKey, nonce }: Guard & { next: string }) {
   );
 }
 
-function IdentityFields({ fields, defaults }: { fields?: Record<string, string>; defaults?: { first_name?: string; last_name?: string } }) {
+type IdentityDefaults = { first_name?: string; last_name?: string; whatsapp?: string; city?: string; is_student?: string; school?: string; level?: string; field?: string };
+
+/**
+ * Case « Je suis élève ou étudiant » : cochée, elle ajoute l'établissement, le
+ * niveau et la filière. Décochée, rien de tout cela n'est demandé ni envoyé.
+ */
+function StudentFields({ fields, defaults }: { fields?: Record<string, string>; defaults?: IdentityDefaults }) {
+  const [student, setStudent] = useState(defaults?.is_student === "on");
+  return (
+    <div className="space-y-4">
+      <label className="flex cursor-pointer items-center gap-3 rounded-control border border-line bg-surface px-4 py-3.5 text-sm font-medium text-ink has-checked:border-navy has-focus-visible:ring-2 has-focus-visible:ring-brand/40">
+        <input type="checkbox" name="is_student" checked={student} onChange={(event) => setStudent(event.target.checked)} className="size-5 shrink-0 accent-[#0a2f6e]" />
+        Je suis élève ou étudiant
+      </label>
+      {student && (
+        <>
+          <TextField label="Établissement" name="school" autoComplete="organization" placeholder="Ton lycée, ton université…" required maxLength={150} defaultValue={defaults?.school} error={fields?.school} />
+          <div className="grid grid-cols-2 gap-3">
+            <TextField label="Niveau" name="level" placeholder="Terminale" required maxLength={60} defaultValue={defaults?.level} error={fields?.level} />
+            <TextField label="Filière" name="field" placeholder="Série D" maxLength={100} defaultValue={defaults?.field} error={fields?.field} hint="Si tu en as une." />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function IdentityFields({ fields, defaults }: { fields?: Record<string, string>; defaults?: IdentityDefaults }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
@@ -62,14 +89,7 @@ function IdentityFields({ fields, defaults }: { fields?: Record<string, string>;
         </div>
         <TextField label="Ville" name="city" autoComplete="address-level2" maxLength={80} error={fields?.city} />
       </div>
-      <TextField
-        label="Établissement et classe ou filière"
-        name="institution"
-        maxLength={160}
-        placeholder="Facultatif"
-        hint="Si tu es élève ou étudiant. Sinon, laisse vide."
-        error={fields?.institution}
-      />
+      <StudentFields fields={fields} defaults={defaults} />
     </>
   );
 }
